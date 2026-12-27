@@ -1,6 +1,6 @@
 # Agents config template
 
-One set of roles and workflows for **Codex, Claude Code and Antigravity**. Each client reads its own committed files. The [generator](tools/agent_config/README.md) keeps them in sync, and GitHub Actions checks every push and pull request. Each project owns its copy.
+One set of roles and workflows for **Codex, Claude Code and Antigravity**. Each client reads its own committed files. The [generator](tools/agent_config/README.md) keeps them in sync, and GitHub Actions checks every push and pull request. Projects keep their local policies and can pin a reviewed release of the shared tools.
 
 ## Start a project
 
@@ -14,6 +14,17 @@ python tools/agent_config/generate.py
 ```
 
 For an existing repository, follow the [adoption guide](tools/agent_config/README.md#adopt-in-an-existing-repository) to preserve local instructions. For a different skill prefix, follow the [rename steps](tools/agent_config/README.md#change-the-skill-prefix) first.
+
+## Release and maintain the standard
+
+This repository is the source of truth for shared roles, skills and tools. Projects can pin different releases. See the [release history](CHANGELOG.md) and [ownership map](tools/agent_config/README.md#what-to-edit).
+
+1. Change shared behavior here. Update [VERSION](tools/agent_config/VERSION) and the changelog for a new release. Regenerate, test and review the diff before publishing the commit and a matching tag such as `v1.0.0`.
+2. From a clean checkout at the release commit, [preview, apply and compare](tools/agent_config/README.md#compare-and-update-projects) each project with the [sync command](tools/agent_config/sync.py). The [snapshot verifier](tools/agent_config/verify.py) defines the files intended for distribution. Review this list and the actual public diff for every release.
+3. In each project, run `python -B tools/agent_config/verify.py` and the [configuration checks](#check-the-configuration). Commit the released tools, generated files and lock together. Project CI needs no template credentials.
+4. After the projects merge, run [Compare project snapshots](.github/workflows/compare-projects.yml) in this repository against the release tag. Select one project for a staggered rollout or both when they share the release. The comparison reads the public default branches and uses the selected template revision.
+
+A repository created with **Use this template** starts with a standalone copy. For a managed project, use the adoption procedure, keep the distributor and its tests in the private source repository, and add verification to project CI. Only the original template publishes releases of this standard.
 
 ## Try it
 

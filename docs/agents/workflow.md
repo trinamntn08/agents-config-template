@@ -13,7 +13,7 @@ Choose by impact, even for a one-line change. If the scope grows, switch to the 
 | Focused change | Fix a validation message or add a control. | Use [delivery](../../.agents/skills/project-deliver-feature/SKILL.md). One owner handles the change and its tests. A separate `change-reviewer` checks the final diff and evidence. |
 | Risky or dependent change | Migrate a data format or change an API and its user interface together. | Use [orchestration](../../.agents/skills/project-orchestrate/SKILL.md). Split ownership as needed, add [exploratory testing](#exploratory-testing) for affected behavior and obtain independent review. |
 
-Only standalone documentation edits that preserve meaning qualify as routine. This excludes UI text, code, tests, configuration and changes to instructions or public contracts. A very small fix changes a few lines in one source file plus its test. It leaves data formats, recovery, public interfaces, concurrency, permissions, dependencies, build files and agent setup alone. Judge the whole request and do not split a larger change to qualify. If unsure, get a review. Every feature and bug fix requires [TDD](../../.agents/skills/project-tdd/SKILL.md). All except very small fixes require [independent review](#review-a-change).
+Only standalone documentation edits that preserve meaning qualify as routine. This excludes UI text, code, tests, configuration and changes to instructions or public contracts. A very small fix changes a few lines in one source file plus its test. It leaves data formats, recovery, public interfaces, execution, concurrency, process bridges, permissions, dependencies, build files and agent setup alone. Judge the whole request and do not split a larger change to qualify. If unsure, get a review. Every feature and bug fix requires [TDD](../../.agents/skills/project-tdd/SKILL.md). All except very small fixes require [independent review](#review-a-change).
 
 All edits follow the [required checks](../../AGENTS.md#checks) and [Git rules](../../AGENTS.md#git-and-scope). For routine edits, verify affected links, examples and formatting, check the diff and finish here.
 
@@ -57,11 +57,11 @@ Send findings back to the owner. Repeat verification and independent review on t
 
 ## Maintain this setup
 
-The [generator and templates](../../tools/agent_config/README.md) control the role text, client tools, skills, shared section of AGENTS.md, this workflow and the handoff template. Edit the source and regenerate. Commit the outputs so clients can discover their instructions immediately.
+The [generator and templates](../../tools/agent_config/README.md) control the role text, client tools, skills, shared section of AGENTS.md, this workflow and the handoff template. The private `agents-config-template` repository maintains the standard. Projects with a release lock keep a snapshot of the tools and commit the generated files for offline use. Make shared edits in the template and follow the [update procedure](../../tools/agent_config/README.md#compare-and-update-projects).
 
 Keep repository rules outside the shared markers in [AGENTS.md](../../AGENTS.md). Use the [repository map](../../AGENTS.md#repository-map) for folder ownership and [project.md](project.md) for role-specific examples and commands. The [profile](project.toml) supplies names, links, ignored local paths and credential exclusions. Keep client permissions and plugin metadata local to the project.
 
-Run `python tools/agent_config/generate.py` from the root to update this checkout. Add `--check` to report drift without writing. Run the [configuration checks](../../AGENTS.md#checks) with Python 3.11+ and Git.
+After changing the project profile, run `python tools/agent_config/generate.py` from the root. Use `--check` to report drift without writing. In a project with a release lock, also run `python -B tools/agent_config/verify.py` to verify the pinned snapshot. Run the [configuration checks](../../AGENTS.md#checks) with Python 3.11+ and Git.
 
 ```sh
 python tools/agent_config/generate.py --check

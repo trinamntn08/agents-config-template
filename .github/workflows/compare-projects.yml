@@ -1,0 +1,50 @@
+name: Compare project snapshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: Compare the selected template revision with these projects on main
+        type: choice
+        required: true
+        default: both
+        options:
+          - both
+          - SmartFlow-Sandbox
+          - SmartSmash
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.repository == 'trinamntn08/agents-config-template'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: template
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/checkout@v4
+        if: inputs.project != 'SmartSmash'
+        with:
+          repository: trinamntn08/SmartFlow-Sandbox
+          ref: main
+          path: sandbox
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: inputs.project != 'SmartFlow-Sandbox'
+        with:
+          repository: trinamntn08/SmartSmash
+          ref: main
+          path: smash
+          persist-credentials: false
+      - name: Compare locally with the selected release
+        run: |
+          projects=()
+          if [[ -d sandbox ]]; then projects+=(sandbox); fi
+          if [[ -d smash ]]; then projects+=(smash); fi
+          python -B template/tools/agent_config/sync.py --check "${projects[@]}"
