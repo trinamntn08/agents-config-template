@@ -1,0 +1,14 @@
+# Set the display name for generated role and skill descriptions.
+project = "Project"
+# Keep this stable for consistent skill commands across repositories.
+slug = "project"
+checks = "checks"
+git = "git-and-scope"
+local_paths = ["CLAUDE.local.md", ".claude/settings.local.json", ".tmp/"]
+required_read_denials = [
+  "Read(.env)",
+  "Read(.env.*)",
+  "Read(*.pem)",
+  "Read(*.key)",
+  "Read(secrets/**)"
+]

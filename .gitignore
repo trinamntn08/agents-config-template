@@ -1,0 +1,19 @@
+# Machine and client overrides
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
+.gemini/settings.local.json
+.codex/config.local.toml
+.codex/auth.json
+.tmp/
+__pycache__/
+*.py[cod]
+.venv/
+
+# Credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/

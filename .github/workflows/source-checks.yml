@@ -1,0 +1,23 @@
+name: Agent configuration
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  source-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          # Keep the parent so the whitespace check sees only the latest change.
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python tools/agent_config/generate.py --check
+      - run: python tools/check_agents.py
+      - run: python -B -m unittest discover -s tools -p 'test_*.py'
+      - run: git show --diff-merges=first-parent --check --oneline HEAD
