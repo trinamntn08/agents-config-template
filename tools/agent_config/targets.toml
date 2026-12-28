@@ -1,0 +1,10 @@
+# Public repositories that receive reviewed snapshots on stable releases.
+[[targets]]
+repository = "trinamntn08/SmartFlow-Sandbox"
+branch = "main"
+enabled = true
+
+[[targets]]
+repository = "trinamntn08/SmartSmash"
+branch = "main"
+enabled = true

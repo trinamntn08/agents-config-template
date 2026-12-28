@@ -1,5 +1,11 @@
 # Agent configuration releases
 
+## 1.1.0
+
+- Publish a stable GitHub Release to propose a separate update PR for each enabled project. Preview or retry one project or both in Actions. Project owners decide when to merge.
+- Verify the project's existing pin and managed files before preparing an update. Stop on drift, a downgrade or an unexpected branch. Reuse an identical open update on retry.
+- Keep publication code and GitHub App credentials in the private template. Projects adopting this version from 1.0.0 update only the version and lock. Roles, skills and project policies are unchanged.
+
 ## 1.0.0
 
 - Adopt the six shared roles and four skills for Codex, Claude Code and Antigravity. Projects keep their own skill prefixes and testing instructions.

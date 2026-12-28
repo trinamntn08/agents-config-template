@@ -19,10 +19,12 @@ For an existing repository, follow the [adoption guide](tools/agent_config/READM
 
 This repository is the source of truth for shared roles, skills and tools. Projects can pin different releases. See the [release history](CHANGELOG.md) and [ownership map](tools/agent_config/README.md#what-to-edit).
 
-1. Change shared behavior here. Update [VERSION](tools/agent_config/VERSION) and the changelog for a new release. Regenerate, test and review the diff before publishing the commit and a matching tag such as `v1.0.0`.
-2. From a clean checkout at the release commit, [preview, apply and compare](tools/agent_config/README.md#compare-and-update-projects) each project with the [sync command](tools/agent_config/sync.py). The [snapshot verifier](tools/agent_config/verify.py) defines the files intended for distribution. Review this list and the actual public diff for every release.
-3. In each project, run `python -B tools/agent_config/verify.py` and the [configuration checks](#check-the-configuration). Commit the released tools, generated files and lock together. Project CI needs no template credentials.
-4. After the projects merge, run [Compare project snapshots](.github/workflows/compare-projects.yml) in this repository against the release tag. Select one project for a staggered rollout or both when they share the release. The comparison reads the public default branches and uses the selected template revision.
+1. Change shared behavior here. Update [VERSION](tools/agent_config/VERSION) and the [changelog](CHANGELOG.md). Regenerate, test and review the diff, including the [list of files that can leave this repository](tools/agent_config/verify.py).
+2. Commit on `main`, push a matching stable tag such as `v1.1.0` and [preview the distribution](docs/release-distribution.md#preview-and-publish). Check each project's proposed files. Publishing the GitHub Release starts [Distribute agent release](.github/workflows/distribute-release.yml) for the [enabled projects](tools/agent_config/targets.toml).
+3. Review each pull request and its project checks separately. Merge when ready. Each project verifies its pin offline and needs no template credentials.
+4. After merging, run [Compare project snapshots](.github/workflows/compare-projects.yml) against the release tag. Select one project for a staggered rollout or both when they share the release.
+
+See the [GitHub App setup and recovery guide](docs/release-distribution.md) for one-time setup, retries and rollback. The [manual sync procedure](tools/agent_config/README.md#compare-and-update-projects) also works from a clean checkout of the tagged release.
 
 A repository created with **Use this template** starts with a standalone copy. For a managed project, use the adoption procedure, keep the distributor and its tests in the private source repository, and add verification to project CI. Only the original template publishes releases of this standard.
 

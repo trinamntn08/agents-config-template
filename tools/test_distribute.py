@@ -1,0 +1,166 @@
+"""Test release selection and preparation in disposable template and project checkouts."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+if __package__:
+    from .test_sync import CONFIG, LOCK, PROFILE, commit, contents, git
+else:
+    from test_sync import CONFIG, LOCK, PROFILE, commit, contents, git
+
+
+VERSION = CONFIG + "/VERSION"
+TARGETS = CONFIG + "/targets.toml"
+REPO = "trinamntn08/SmartSmash"
+PROJECT = dict(repository=REPO, name="SmartSmash", branch="main")
+MATRIX = f"""[[targets]]
+repository = "{REPO}"
+branch = "main"
+enabled = true
+
+[[targets]]
+repository = "trinamntn08/SmartFlow-Sandbox"
+branch = "main"
+enabled = false
+"""
+
+
+def publish_main(root):
+    sha = commit(root)
+    git(root, "update-ref", "refs/remotes/origin/main", sha)
+    return sha
+
+
+class DistributionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        base = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        cls.template = base / "template"
+        cls.consumer = base / "consumer"
+        shutil.copytree(Path(__file__).parent, cls.template / "tools",
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        (cls.template / VERSION).write_bytes(b"1.0.0\n")
+        (cls.template / TARGETS).write_bytes(MATRIX.encode())
+        git(cls.template, "init", "-q")
+        cls.old = publish_main(cls.template)
+        git(cls.template, "tag", "v1.0.0")
+
+        (cls.consumer / PROFILE).parent.mkdir(parents=True)
+        (cls.consumer / PROFILE).write_bytes(
+            b'project = "Service"\nslug = "service"\nchecks = "checks"\ngit = "policy"\n')
+        (cls.consumer / "AGENTS.md").write_bytes(
+            b"Local\r\n<!-- shared-agents:start -->\r\nold\r\n<!-- shared-agents:end -->\r\nEnd.")
+        git(cls.consumer, "init", "-q")
+        git(cls.consumer, "remote", "add", "origin", f"https://github.com/{REPO}.git")
+        commit(cls.consumer)
+        subprocess.run([sys.executable, "-B", cls.template / CONFIG / "sync.py", "--apply", cls.consumer],
+                       capture_output=True, check=True)
+        (cls.consumer / CONFIG / "sync.py").write_bytes(b'raise RuntimeError("untrusted")')
+        cls.base_sha = publish_main(cls.consumer)
+        (cls.template / VERSION).write_bytes(b"1.1.0\n")
+        with (cls.template / CONFIG / "roles.md").open("ab") as out:
+            out.write(b"\nA new shared rule.\n")
+        publish_main(cls.template)
+        git(cls.template, "tag", "v1.1.0")
+
+    def setUp(self):
+        base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.source = base / "template"
+        self.target = base / "consumer"
+        self.output = base / "out.json"
+        shutil.copytree(self.template, self.source)
+        shutil.copytree(self.consumer, self.target)
+
+    def cli(self, command, *, tag="v1.1.0", project="SmartSmash", error=None):
+        args = [sys.executable, "-B", self.source / CONFIG / "distribute.py",
+                command, "--tag", tag, "--project", project]
+        if command == "prepare":
+            args.extend(["--target", self.target, "--output", self.output])
+        result = subprocess.run(args, cwd=self.source, capture_output=True, encoding="utf-8")
+        if error:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(error, result.stderr)
+            return
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout if command == "targets" else self.output.read_text(encoding="utf-8"))
+
+    def test_select_only_enabled_targets(self):
+        for project in ("both", "SmartSmash"):
+            self.assertEqual(self.cli("targets", project=project), {"include": [PROJECT]})
+        self.cli("targets", project="SmartFlow-Sandbox", error="enabled")
+
+    def test_reject_foreign_owner(self):
+        (self.source / TARGETS).write_bytes(MATRIX.replace(REPO, "other/SmartSmash").encode())
+        publish_main(self.source)
+        git(self.source, "tag", "-f", "v1.1.0")
+        self.cli("targets", error="repository")
+
+    def test_select_only_committed_targets(self):
+        git(self.source, "update-index", "--assume-unchanged", TARGETS)
+        (self.source / TARGETS).write_bytes(MATRIX.replace("enabled = false", "enabled = true").encode())
+        self.assertEqual(git(self.source, "status", "--porcelain"), "")
+        self.cli("targets", project="both", error=TARGETS)
+
+    def test_require_exact_stable_main_release(self):
+        for tag in ("v1.1.0-rc.1", "v01.1.0", "v1.1.0\n"):
+            self.cli("targets", tag=tag, error="stable")
+        self.cli("targets", tag="v1.0.0", error="HEAD")
+        git(self.source, "tag", "v1.2.0")
+        self.cli("targets", tag="v1.2.0", error="VERSION")
+        git(self.source, "update-ref", "refs/remotes/origin/main", self.old)
+        self.cli("targets", error="origin/main")
+
+    def test_prepare_preserves_local_rules_and_retry_is_empty_after_merge(self):
+        before = contents(self.target)
+        report = self.cli("prepare")
+        changed = sorted(["AGENTS.md", LOCK, VERSION, CONFIG + "/roles.md"])
+        self.assertEqual(report, dict(repository=REPO, branch="main", base_sha=self.base_sha,
+                                      version="1.1.0", previous_version="1.0.0", files=changed))
+        after = contents(self.target)
+        self.assertEqual(sorted(name for name, value in after.items() if before.get(name) != value), changed)
+        self.assertTrue(after["AGENTS.md"].startswith(b"Local\r\n<!-- shared-agents:start -->\r\n"))
+        self.assertTrue(after["AGENTS.md"].endswith(b"<!-- shared-agents:end -->\r\nEnd."))
+        self.assertIn(b"A new shared rule.", after["AGENTS.md"])
+        self.assertNotIn(TARGETS, after)
+        publish_main(self.target)
+        self.output.unlink()
+        self.assertEqual(self.cli("prepare")["files"], [])
+        self.assertEqual(contents(self.target), after)
+
+    def test_reject_drift_without_writing(self):
+        with (self.target / ".claude/agents/domain-builder.md").open("ab") as out:
+            out.write(b"Drift")
+        publish_main(self.target)
+        before = contents(self.target)
+        self.cli("prepare", error="drift")
+        self.assertEqual(contents(self.target), before)
+        self.assertFalse(self.output.exists())
+
+    def test_reject_downgrade_and_changed_pin(self):
+        lock = self.target / LOCK
+        original = lock.read_bytes()
+        for old, new, error in ((b"1.0.0", b"2.0.0", "downgrade"),
+                                (self.old.encode(), b"0" * 40, "commit")):
+            lock.write_bytes(original.replace(old, new))
+            publish_main(self.target)
+            self.cli("prepare", error=error)
+            self.assertEqual(lock.read_bytes(), original.replace(old, new))
+            self.assertFalse(self.output.exists())
+
+    def test_require_clean_matching_target_and_external_output(self):
+        self.output = self.target / "unsafe.json"
+        self.cli("prepare", error="outside")
+        self.assertFalse(self.output.exists())
+        self.output = self.target.parent / "out.json"
+        (self.target / "untracked").write_bytes(b"local")
+        self.cli("prepare", error="clean")
+        commit(self.target)
+        self.cli("prepare", error="origin/main")
+        git(self.target, "remote", "set-url", "origin", "https://github.com/other/SmartSmash")
+        self.cli("prepare", error="repository")
+        self.assertFalse(self.output.exists())

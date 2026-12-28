@@ -1,0 +1,146 @@
+name: Distribute agent release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable release tag, for example v1.1.0
+        required: true
+        type: string
+      project:
+        description: Enabled repository name or both
+        required: true
+        type: string
+        default: both
+      dry_run:
+        description: Preview only
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  validate:
+    if: >-
+      github.repository == 'trinamntn08/agents-config-template' &&
+      github.event.repository.private &&
+      ((github.event_name == 'release' && !github.event.release.prerelease) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.release.outputs.matrix }}
+      commit: ${{ steps.release.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Validate tag before running its code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW: ${{ inputs.dry_run }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$commit" origin/main
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            [[ "$commit" == "$GITHUB_SHA" ]]
+          fi
+          if [[ "$PREVIEW" != true ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" |
+              jq -e --arg tag "$TAG" '.tag_name == $tag and (.draft or .prerelease | not)'
+          fi
+          git switch --detach "$commit"
+      - name: Check the release and select projects
+        id: release
+        env:
+          PROJECT: ${{ inputs.project || 'both' }}
+        run: |
+          python tools/agent_config/generate.py --check
+          python tools/check_agents.py
+          python -B -m unittest discover -s tools -p 'test_*.py'
+          git show --diff-merges=first-parent --check --oneline HEAD
+          matrix=$(python -B tools/agent_config/distribute.py targets --tag "$TAG" --project "$PROJECT")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  distribute:
+    needs: validate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.validate.outputs.matrix) }}
+    concurrency:
+      group: agents-${{ inputs.dry_run && 'preview' || 'publish' }}-${{ matrix.name }}-${{ github.event.release.tag_name || inputs.tag }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          fetch-depth: 0
+          path: template
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.branch }}
+          path: project
+          persist-credentials: false
+      - name: Verify the installed release and prepare managed files
+        id: plan
+        env:
+          PROJECT: ${{ matrix.name }}
+          PREVIEW: ${{ inputs.dry_run }}
+          APP_ID: ${{ vars.AGENT_BOT_APP_ID }}
+        run: |
+          python -B template/tools/agent_config/distribute.py prepare --tag "$TAG" \
+            --project "$PROJECT" --target "$GITHUB_WORKSPACE/project" --output "$RUNNER_TEMP/plan.json"
+          {
+            echo "## $PROJECT · $TAG"
+            jq -r '.files[] | "- \(.)"' "$RUNNER_TEMP/plan.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if jq -e '.files | length == 0' "$RUNNER_TEMP/plan.json" > /dev/null; then
+            echo "Already up to date." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$PREVIEW" == true ]]; then
+            echo "Preview only." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ -z "$APP_ID" ]]; then
+            echo "::warning::Preview only. Configure the GitHub App and retry this release."
+            echo "Publication skipped. Set up the GitHub App and retry." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Authorize only the selected project
+        if: steps.plan.outputs.publish == 'true'
+        id: bot
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.AGENT_BOT_APP_ID }}
+          private-key: ${{ secrets.AGENT_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ matrix.name }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open or reuse the update PR
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          python -B template/tools/agent_config/publish.py \
+            --target "$GITHUB_WORKSPACE/project" --plan "$RUNNER_TEMP/plan.json" |
+            tee -a "$GITHUB_STEP_SUMMARY"
