@@ -15,6 +15,10 @@ python tools/agent_config/generate.py
 
 For an existing repository, follow the [adoption guide](tools/agent_config/README.md#adopt-in-an-existing-repository) to preserve local instructions. For a different skill prefix, follow the [rename steps](tools/agent_config/README.md#change-the-skill-prefix) first.
 
+## C++ formatting
+
+New projects start with [SmartFlow Sandbox's clang-format style](.clang-format). Use clang-format 16 unless your project specifies another version. [Check changed lines](tools/agent_config/README.md#format-c-code) before review. Existing projects keep their own `.clang-format` or `_clang-format` during updates. Sync never reformats source files.
+
 ## Release and maintain the standard
 
 This repository is the source of truth for shared roles, skills and tools. Projects can pin different releases. See the [release history](CHANGELOG.md) and [ownership map](tools/agent_config/README.md#what-to-edit).
