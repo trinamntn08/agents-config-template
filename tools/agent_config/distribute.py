@@ -11,6 +11,7 @@ import tomllib
 
 sys.dont_write_bytecode = True
 import generate
+import publish
 import sync
 from sync import git
 import verify
@@ -131,24 +132,34 @@ def prepare(target, tag, repository):
             or set(files) - allowed or local_rules(target) != before
             or (old != tag[1:] and verify.LOCK not in files)):
         raise ValueError("Unexpected change outside the managed update")
+    manifest = {name: publish.read_file(target, name)[0] for name in files}
     return dict(repository=repository, branch="main", base_sha=head, version=tag[1:],
-                previous_version=old, files=files)
+                previous_version=old, files=files, manifest=manifest)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("targets", "prepare"):
+    for name in ("targets", "prepare", "compare-targets"):
         command = commands.add_parser(name, allow_abbrev=False)
-        command.add_argument("--tag", required=True)
+        if name == "compare-targets":
+            command.add_argument("--registry", type=Path, required=True)
+        else:
+            command.add_argument("--tag", required=True)
         command.add_argument("--project", required=True)
         if name == "prepare":
             command.add_argument("--target", type=Path, required=True)
             command.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
-        selected = targets(validate_release(args.tag), args.project)
-        if args.command == "targets":
+        if args.command == "compare-targets":
+            if args.registry.resolve() != args.registry.absolute():
+                raise ValueError("Refusing redirected target registry")
+            registry = tomllib.loads(args.registry.read_text(encoding="utf-8"))["targets"]
+        else:
+            registry = validate_release(args.tag)
+        selected = targets(registry, args.project)
+        if args.command != "prepare":
             print(json.dumps({"include": selected}))
             return 0
         if args.project in ALL_PROJECTS:

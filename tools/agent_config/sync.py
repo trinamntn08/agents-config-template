@@ -5,6 +5,7 @@ from io import BytesIO
 from pathlib import Path
 import subprocess
 import sys
+import tomllib
 
 sys.dont_write_bytecode = True
 import generate
@@ -106,25 +107,25 @@ def main():
     args = parser.parse_args()
     try:
         extra = release_files()
-        changes = []
+        projects = {}
         # Validate all inputs and outputs first. Never run the target's scripts.
         for root in dict.fromkeys(path.resolve() for path in args.projects):
             if root == verify.ROOT:
                 raise ValueError("The template cannot be its own target.")
             revision(root)
             pending = list(generate.differences(root, extra.items()))
+            if not (root / verify.LOCK).exists():
+                profile = root / "docs/agents/project.toml"
+                if tomllib.loads(profile.read_text(encoding="utf-8")).get("git_protection") is not True:
+                    raise ValueError(f"{profile}: set git_protection = true before initial adoption")
             if args.apply and pending:
                 check_edits(root, pending)
-            changes.extend(pending)
-        for path, expected in changes:
-            print(path)
-            if args.apply:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(expected.encode("utf-8"))
+            projects[root] = pending
+        generate.process_changes(projects, args.apply)
     except (OSError, ValueError, KeyError) as error:
         print(f"Agent synchronization failed: {error}", file=sys.stderr)
         return 1
-    return int(args.check and bool(changes))
+    return int(args.check and any(projects.values()))
 
 
 if __name__ == "__main__":

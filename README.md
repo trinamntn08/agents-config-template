@@ -61,6 +61,7 @@ flowchart LR
 ## Customize the template
 
 - Set the project name in [project.toml](docs/agents/project.toml). Keep `slug = "project"` for the default skill names.
+- Review [Git exclusions](tools/agent_config/README.md#protect-local-files) before staging files. The checker flags tracked credentials by path and leaves them for manual review.
 - Add build and test commands and Git rules outside the shared section in [AGENTS.md](AGENTS.md).
 - Set [role responsibilities](docs/agents/project.md) and, for C++ projects, [formatting rules](tools/agent_config/README.md#format-c-code).
 - After changing the profile, run `python tools/agent_config/generate.py` to sync all three clients. Start a fresh session.
@@ -76,7 +77,9 @@ python -B -m unittest discover -s tools -p 'test_*.py'
 git diff --check
 ```
 
-[GitHub Actions](.github/workflows/source-checks.yml) checks generated files, links, tests and whitespace on every push and pull request.
+[GitHub Actions](.github/workflows/source-checks.yml) checks generated files, links, tests and whitespace on every push and pull request. The [installation test](tools/test_installed_project.py) stages a disposable project and runs its exported tests and offline release checks. Projects using a release lock should [add verification to their own CI](tools/agent_config/README.md#update-a-checkout).
+
+To measure the cost of a Codex task report, run `python -B tools/benchmark_agent_usage.py` in the template. The benchmark uses synthetic sessions, checks token counts and worker attribution, and reports the median of three runs for each history size.
 
 ## Manage updates
 

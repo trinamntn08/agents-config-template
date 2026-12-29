@@ -1,6 +1,7 @@
 """Exercise the publication CLI with a disposable project and simulated GitHub responses."""
 
 from contextlib import redirect_stderr, redirect_stdout
+import hashlib
 from io import StringIO
 import json
 from pathlib import Path
@@ -38,7 +39,8 @@ class PublishTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
         self.plan = dict(repository=REPO, branch="main", base_sha=BASE,
-                         version="1.1.0", previous_version="1.0.0", files=[LOCK, VERSION])
+                         version="1.1.0", previous_version="1.0.0", files=[LOCK, VERSION],
+                         manifest={name: self.metadata(name) for name in (LOCK, VERSION)})
         self.base = BASE
         self.ref = None
         self.commit = None
@@ -48,6 +50,9 @@ class PublishTests(unittest.TestCase):
         self.change_ref = False
         self.change_on_retry = {}
         self.move_main = False
+
+    def metadata(self, name):
+        return dict(mode="100644", sha256=hashlib.sha256((self.target / name).read_bytes()).hexdigest())
 
     def request(self, method, path, body=None, headers=None):
         self.assertIn(method, ("GET", "POST"))
@@ -123,6 +128,7 @@ class PublishTests(unittest.TestCase):
         style = "BasedOnStyle: LLVM\n"
         (self.target / ".clang-format").write_bytes(style.encode())
         self.plan["files"].insert(0, ".clang-format")
+        self.plan["manifest"][".clang-format"] = self.metadata(".clang-format")
         self.assertEqual(self.cli(), URL)
         tree = self.posts[0][1]["tree"]
         self.assertEqual((tree[0]["path"], tree[0]["content"]), (".clang-format", style))
@@ -176,9 +182,10 @@ class PublishTests(unittest.TestCase):
         self.assertTrue(all(path == "git/trees" for path, _ in self.posts))
 
     def test_noop_closed_and_moved_base_never_publish(self):
-        self.plan.update(files=[], previous_version="1.1.0")
+        manifest = self.plan["manifest"]
+        self.plan.update(files=[], manifest={}, previous_version="1.1.0")
         self.assertEqual(self.cli(), "")
-        self.plan.update(files=[LOCK, VERSION], previous_version="1.0.0")
+        self.plan.update(files=[LOCK, VERSION], manifest=manifest, previous_version="1.0.0")
         self.existing = [dict(pull(3, BRANCH), state="closed")]
         self.assertIn("closed", self.cli(False))
         self.existing.clear()
@@ -190,6 +197,27 @@ class PublishTests(unittest.TestCase):
         self.change_ref = True
         self.assertIn("branch", self.cli(False))
         self.assertNotIn("pulls", [path for path, _ in self.posts])
+
+    def test_changed_content_after_preparation_never_publishes(self):
+        (self.target / VERSION).write_bytes(b"1.1.1\n")
+        self.assertIn("prepare", self.cli(False).lower())
+        self.assertFalse(self.posts)
+
+    def test_incomplete_plan_requires_new_preparation(self):
+        self.plan["manifest"][VERSION]["mode"] = "100755"
+        self.assertIn("prepare", self.cli(False).lower())
+        del self.plan["manifest"][VERSION]
+        self.assertIn("prepare", self.cli(False).lower())
+        self.plan.pop("manifest", None)
+        self.assertIn("prepare", self.cli(False).lower())
+        self.assertFalse(self.posts)
+
+    def test_partial_release_missing_lock_or_version_is_rejected(self):
+        for remaining in (LOCK, VERSION):
+            with self.subTest(remaining=remaining):
+                self.plan.update(files=[remaining], manifest={remaining: self.metadata(remaining)})
+                self.assertIn("prepare", self.cli(False).lower())
+                self.assertFalse(self.posts)
 
     def test_reject_unsafe_plan(self):
         for key, value in (("repository", "owner/repo"), ("branch", "feature"),

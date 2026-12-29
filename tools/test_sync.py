@@ -45,7 +45,7 @@ class SyncTests(unittest.TestCase):
         cls.fixture = base / "consumer"
         (cls.fixture / "docs/agents").mkdir(parents=True)
         (cls.fixture / PROFILE).write_bytes(
-            b'project = "Service"\nslug = "service"\nchecks = "commands"\ngit = "policy"\n')
+            b'project = "Service"\nslug = "service"\nchecks = "commands"\ngit = "policy"\ngit_protection = true\n')
         (cls.fixture / "AGENTS.md").write_bytes(
             b"Local instructions\r\n<!-- shared-agents:start -->\r\nOld\r\n"
             b"<!-- shared-agents:end -->\r\nLocal policy.")
@@ -72,6 +72,54 @@ class SyncTests(unittest.TestCase):
 
     def sync(self, *args, success=True):
         return self.cli(self.source / CONFIG / "sync.py", *args, success=success)
+
+    def test_require_protection_for_adoption_but_allow_legacy_upgrades(self):
+        self.sync("--apply", self.first)
+        for root in (self.first, self.second):
+            profile = root / PROFILE
+            profile.write_bytes(profile.read_bytes().replace(b"git_protection = true\n", b""))
+            commit(root)
+        before = contents(self.second)
+        self.assertIn("git_protection", self.sync("--apply", self.second, success=False))
+        self.assertEqual(contents(self.second), before)
+        (self.source / CONFIG / "VERSION").write_bytes(b"9.0.0\n")
+        commit(self.source)
+        self.sync("--apply", self.first)
+        self.sync("--check", self.first)
+        self.assertEqual((self.first / PROFILE).read_bytes(), before[PROFILE])
+
+    def test_interrupted_sync_reports_partial_project_and_retries_safely(self):
+        # Stop just before the second project's third file, after the first project completed.
+        interrupt = """
+import runpy, sys
+from pathlib import Path
+sys.argv.pop(0)
+sys.path.insert(0, str(Path(sys.argv[0]).parent))
+original_open = Path.open
+def fail(path, mode="r", *args, **kwargs):
+    if path.parent == Path(sys.argv[-1]) / ".agents/plugins/service/agents" and mode in ("wb", "xb"):
+        raise OSError("simulated interruption")
+    return original_open(path, mode, *args, **kwargs)
+Path.open = fail
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        result = subprocess.run([sys.executable, "-B", "-c", interrupt, self.source / CONFIG / "sync.py",
+                                 "--apply", self.first, self.second], capture_output=True, encoding="utf-8")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("simulated interruption", result.stderr)
+        self.assertIn(f"Completed: {self.first}", result.stderr)
+        self.assertIn(f"Incomplete: {self.second}", result.stderr)
+        self.cli(self.first / CONFIG / "verify.py")
+        self.assertFalse((self.second / LOCK).exists())
+        role = self.second / ".codex/agents/ui-developer.toml"
+        original = role.read_bytes()
+        role.write_bytes(b"edited after failure")
+        self.assertIn("local changes", self.sync("--apply", self.first, self.second, success=False))
+        self.assertEqual(role.read_bytes(), b"edited after failure")
+        role.write_bytes(original)
+        self.sync("--apply", self.first, self.second)
+        self.sync("--check", self.first, self.second)
+        self.cli(self.second / CONFIG / "verify.py")
 
     def test_release_snapshot_and_local_rules(self):
         profile = self.second / PROFILE

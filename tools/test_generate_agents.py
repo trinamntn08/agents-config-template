@@ -1,12 +1,16 @@
 """Run the generator CLI against disposable templates and project checkouts."""
 
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import tomllib
 import unittest
+from unittest.mock import patch
 
 import check_agents
 
@@ -237,6 +241,66 @@ class GeneratorTests(unittest.TestCase):
                 finally:
                     path.write_bytes(original)
                     self.generate()
+
+    def test_read_only_destination_stays_intact_and_retry_works(self):
+        guide = self.first / "AGENTS.md"
+        original, mode = guide.read_bytes(), guide.stat().st_mode
+        before = set(self.first.rglob("*"))
+        guide.chmod(0o444)
+        try:
+            log = self.generate(success=False)
+            self.assertEqual(guide.read_bytes(), original)
+            self.assertEqual(set(self.first.rglob("*")), before)
+            self.assertIn("read-only", log)
+        finally:
+            guide.chmod(mode)
+        self.generate()
+        self.generate("--check")
+
+    def test_keyboard_interrupt_reports_projects_and_propagates(self):
+        guide = self.first / "AGENTS.md"
+        original = guide.read_bytes()
+        before = set(self.first.rglob("*")), set(self.second.rglob("*"))
+        args = [str(self.script), str(self.first), str(self.second)]
+        errors = StringIO()
+        with patch.object(Path, "replace", side_effect=KeyboardInterrupt), patch.object(sys, "argv", args), \
+                redirect_stdout(StringIO()), redirect_stderr(errors), self.assertRaises(KeyboardInterrupt):
+            runpy.run_path(str(self.script), run_name="__main__")
+        self.assertEqual(guide.read_bytes(), original)
+        self.assertEqual((set(self.first.rglob("*")), set(self.second.rglob("*"))), before)
+        self.assertIn(f"Incomplete: {self.first.resolve()}", errors.getvalue())
+        self.assertIn(f"Pending: {self.second.resolve()}", errors.getvalue())
+
+    def test_interrupted_generation_preserves_complete_file_and_mode(self):
+        guide = self.first / "AGENTS.md"
+        guide.chmod(0o750)
+        original, mode = guide.read_bytes(), guide.stat().st_mode
+        before = set(self.first.rglob("*"))
+        original_open = Path.open
+
+        def interrupted(path, mode="r", *args, **kwargs):
+            stream = original_open(path, mode, *args, **kwargs)
+            if stream.writable():
+                write = stream.write
+
+                def fail(data):
+                    write(data[:5])
+                    raise OSError("simulated write failure")
+
+                stream.write = fail
+            return stream
+
+        errors = StringIO()
+        with patch.object(Path, "open", interrupted), patch.object(sys, "argv", [str(self.script)]), \
+                redirect_stdout(StringIO()), redirect_stderr(errors), self.assertRaises(SystemExit) as result:
+            runpy.run_path(str(self.script), run_name="__main__")
+        self.assertNotEqual(result.exception.code, 0)
+        self.assertIn("simulated write failure", errors.getvalue())
+        self.assertEqual(guide.read_bytes(), original)
+        self.assertEqual(set(self.first.rglob("*")), before)
+        self.generate()
+        self.assertEqual(guide.stat().st_mode, mode)
+        self.generate("--check")
 
     def test_invalid_target_prevents_writes_to_both(self):
         for file, before, after in (("AGENTS.md", "shared-agents:end", "shared-agents:start"),

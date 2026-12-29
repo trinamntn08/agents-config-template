@@ -43,7 +43,7 @@ For documentation, verify links, examples and commands. The checker skips untrac
 <!-- shared-agents:start -->
 [Choose the workflow](docs/agents/workflow.md#choose-the-workflow) by impact. For a standalone documentation edit that preserves meaning, such as a README typo, the primary agent works alone. Run the applicable checks and follow the Git rules. UI copy still belongs to `ui-developer`.
 
-Before editing for any task that changes the repository, the primary agent creates and switches to a dedicated task branch. Continue on that branch when resuming the same task. After completing the applicable verification and review, commit and push the task branch. Publish task changes to `main` only by merging the pushed task branch, following the [project Git rules](#git-and-scope) and the user's authorization.
+Before editing the repository, the primary agent creates and switches to a dedicated task branch. Resume the same branch for the same task. After verification and review, follow the [project Git rules](#git-and-scope) and the user's authorization for each action. Commit only within that scope. Push the task branch only when publication is authorized. Merging into `main` requires separate authorization and must use the pushed task branch.
 
 At the end of every task, including read-only work, the primary agent runs `python -B tools/agent_usage.py --codex --task` in Codex or `python -B tools/agent_usage.py --task` in Claude Code. Include [task usage](docs/agents/workflow.md#report-task-usage) in the final reply. Show time and new input, cached input and output tokens for the primary agent and each worker, including separate launcher results. Mark missing measurements unavailable.
 

@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import closing
+import hashlib
 import http.client
 import json
 import os
@@ -45,16 +46,25 @@ def version_number(version):
     return tuple(map(int, version.split(".")))
 
 
-def entries(target, files):
+def read_file(target, name):
+    path = target / name
+    if path.resolve() != path or not path.is_file() or path.stat().st_nlink != 1:
+        raise ValueError(f"Unsafe publication path: {name}")
+    with path.open("rb") as stream:
+        mode = "100755" if os.fstat(stream.fileno()).st_mode & 0o100 else "100644"
+        data = stream.read()
+    return dict(mode=mode, sha256=hashlib.sha256(data).hexdigest()), data
+
+
+def entries(target, files, manifest):
     allowed = verify.SNAPSHOT | {verify.LOCK} | {name for name, _ in generate.render(target)}
     if files != sorted(set(files)) or not set(files) <= allowed:
         raise ValueError("Unexpected paths in distribution plan.")
     for name in files:
-        path = target / name
-        if path.resolve() != path or not path.is_file() or path.stat().st_nlink != 1:
-            raise ValueError(f"Unsafe publication path: {name}")
-        mode = "100755" if path.stat().st_mode & 0o100 else "100644"
-        yield dict(path=name, mode=mode, type="blob", content=path.read_bytes().decode("utf-8"))
+        metadata, data = read_file(target, name)
+        if manifest[name] != metadata:
+            raise ValueError(f"{name} differs from the prepared update. Prepare a fresh plan.")
+        yield dict(path=name, mode=metadata["mode"], type="blob", content=data.decode("utf-8"))
 
 
 def description(request, repo, previous, version, files):
@@ -84,16 +94,20 @@ def description(request, repo, previous, version, files):
     return body
 
 
-def publish(target, repository, branch, base_sha, version, previous_version, files):
+def publish(target, repository, branch, base_sha, version, previous_version, files, manifest=None):
     if (not re.fullmatch(r"trinamntn08/[A-Za-z0-9][A-Za-z0-9_.-]*", repository)
             or repository.casefold() == verify.SOURCE.casefold() or branch != "main"
             or not re.fullmatch(r"[a-f0-9]{40}", base_sha)):
         raise ValueError("Invalid publication destination.")
+    if not isinstance(manifest, dict) or sorted(manifest) != files:
+        raise ValueError("Incomplete publication manifest. Prepare a fresh plan.")
     if not files and version == previous_version:
         return
-    if version_number(version) <= version_number(previous_version) or not files:
+    if version_number(version) <= version_number(previous_version):
         raise ValueError("Expected a forward update.")
-    tree = list(entries(target, files))
+    if not {verify.LOCK, verify.VERSION} <= manifest.keys():
+        raise ValueError("Missing version or lock. Prepare a fresh plan.")
+    tree = list(entries(target, files, manifest))
     request = github(repository, os.environ["GH_TOKEN"])
     head = PREFIX + version
     title = f"chore(agents): update shared configuration to v{version}"

@@ -1,6 +1,6 @@
 # Project credits
 
-These projects helped shape the template and are [set up to receive updates](../tools/agent_config/targets.toml).
+These projects helped shape the shared agent configuration.
 
 - **SmartFlow Sandbox** — Base agent configuration.
 - **SmartSmash** — Shared instructions, roles, skills and client setup.

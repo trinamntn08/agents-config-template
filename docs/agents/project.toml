@@ -4,6 +4,8 @@ project = "Project"
 slug = "project"
 checks = "checks"
 git = "git-and-scope"
+# Required for new installations. Only existing pins may omit this during migration.
+git_protection = true
 local_paths = ["CLAUDE.local.md", ".claude/settings.local.json", ".tmp/"]
 required_read_denials = [
   "Read(.env)",
