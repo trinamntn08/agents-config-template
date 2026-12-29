@@ -22,6 +22,10 @@ Run the [setup checks](agents/workflow.md#maintain-this-setup). In a fresh Claud
 
 ## See time and token use
 
+Before each final reply the primary agent runs `python -B tools/agent_usage.py --task`. The [task snapshot](agents/workflow.md#report-task-usage) uses [`CLAUDE_CODE_SESSION_ID`](https://code.claude.com/docs/en/env-vars) to find the latest user prompt and the subagents started for that request. Each agent has its own row with seconds and unrounded token counts. To inspect the latest request from another shell, add `--session <session-id>`.
+
+### Project history
+
 Claude Code logs each session on your computer. This report adds up the time and tokens per agent and lists the longest tasks. It needs Python 3.11+, reads only the logs of this folder and changes nothing.
 
 ```text

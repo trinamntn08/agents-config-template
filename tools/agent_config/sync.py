@@ -52,7 +52,7 @@ def release_files():
     files = verify.snapshot()
     compare_blobs(commit, files)
     lock = verify.release(files, commit)
-    # The generator already emits the shared checker, launcher, guard and their tests.
+    # The generator already emits the shared checker, launcher, guard, usage report and their tests.
     extra = {name: files[name] for name in sorted(verify.EXTRA)}
     extra[verify.LOCK] = "".join(f'{key} = "{value}"\n' for key, value in lock.items())
     return extra
