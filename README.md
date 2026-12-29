@@ -4,31 +4,49 @@ One set of roles and workflows for **Codex, Claude Code and Antigravity**. Each 
 
 ## How the agents work together
 
-Suppose you ask for a **Save Project** button. The primary agent splits the work and defines what success looks like. When you reopen the saved file, every edit should still be there.
+The **Orchestrator** plans the work, assigns tasks, integrates changes and verifies the final result.
 
 ```mermaid
-flowchart TD
-    accTitle: Adding a Save Project button
-    accDescr: The test developer checks that edits survive reopening. The UI and core developers implement saving in parallel. The primary agent integrates their work before the same test runs again and an independent reviewer checks the change.
-    test["<b>test-developer</b><br/>Writes a failing test for<br/>saving and reopening"]
-    test --> ui["<b>ui-developer</b><br/>Adds the Save button"]
-    test --> core["<b>core-developer</b><br/>Reads and writes files"]
-    ui --> integrate("<b>Primary agent</b><br/>Combines the changes")
-    core --> integrate
-    integrate --> retest["<b>test-developer</b><br/>Reruns the same test"]
-    retest -->|Test passes| review(["<b>change-reviewer</b><br/>Reviews code and results"])
+flowchart LR
+    accTitle: How the orchestrator assigns work
+    accDescr: The primary agent assigns implementation and tests to ui-developer, core-developer and test-developer. It assigns independent read-only checks to ui-tester, domain-tester and change-reviewer.
+    O(["<b>Orchestrator</b><br/>Primary agent"])
+
+    subgraph DEV ["🛠️ Development"]
+        direction TB
+        UI["<b>ui-developer</b><br/>Interface & accessibility"]
+        CORE["<b>core-developer</b><br/>Logic, APIs & storage"]
+        TEST["<b>test-developer</b><br/>Acceptance tests"]
+    end
+
+    subgraph QA ["🔍 Verification & Review"]
+        direction TB
+        UIT["<b>ui-tester</b><br/>User experience"]
+        DOMAIN["<b>domain-tester</b><br/>Business rules & data"]
+        REVIEW["<b>change-reviewer</b><br/>Code & test evidence"]
+    end
+
+    O --> UI
+    O --> CORE
+    O --> TEST
+    O --> UIT
+    O --> DOMAIN
+    O --> REVIEW
+
+    classDef primary fill:#1e40af,stroke:#60a5fa,color:#fff,stroke-width:2px
+    classDef developer fill:#14532d,stroke:#4ade80,color:#fff
+    classDef reviewer fill:#581c87,stroke:#c084fc,color:#fff
+
+    class O primary
+    class UI,CORE,TEST developer
+    class UIT,DOMAIN,REVIEW reviewer
 ```
 
-The UI and core developers each test their own code. The primary agent brings in `test-developer` when a test spans several parts of the application. For a change to the button label alone, `ui-developer` can handle the work and its tests.
+- 🔵 **Orchestrator** — Coordinates work and manages Git operations.
+- 🟢 **Developers** — Implement changes and write tests.
+- 🟣 **Testers & reviewer** — Independently verify changes with read-only access.
 
-| Role | Responsibility |
-| --- | --- |
-| `ui-developer` | Builds the interface, including controls, wording and accessibility |
-| `core-developer` | Implements application logic, APIs, integrations and data storage |
-| `test-developer` | Writes shared acceptance tests and prepares test data |
-| `ui-tester` | Independently checks user journeys, feedback and accessibility (read-only) |
-| `domain-tester` | Independently checks business rules, data and integrations (read-only) |
-| `change-reviewer` | Reviews the complete change and its test evidence (read-only) |
+Agents are selected as needed and can work in parallel.
 
 ## Start a project
 
