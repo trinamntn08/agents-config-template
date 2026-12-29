@@ -53,6 +53,12 @@ The four [skills](.agents/skills/) cover focused delivery, orchestration, TDD an
 - [Claude Code](docs/claude-setup.md) uses a command guard for the read-only agents. Verify workspace trust and hooks before relying on it.
 - [Antigravity](docs/antigravity-setup.md) uses a workspace plugin with explicit tool lists.
 
+## Task usage
+
+The primary agent includes time and token usage for each agent in every final reply. This [workflow](docs/agents/workflow.md#report-task-usage) uses a local snapshot taken before the reply. Concurrent agents can work during the same second. Missing measurements appear as unavailable.
+
+For project history, run `python tools/agent_usage.py --codex` for [Codex](docs/codex-setup.md#see-time-and-token-use) or `python tools/agent_usage.py` for [Claude Code](docs/claude-setup.md#see-time-and-token-use). Both accept `--since YYYY-MM-DD`. The [report](tools/agent_usage.py) reads local logs and saves nothing.
+
 ## Check the configuration
 
 Run these commands from the repository root. The test suite uses disposable fixtures and requires no API keys or client installations.
@@ -64,6 +70,6 @@ python -B -m unittest discover -s tools -p 'test_*.py'
 git diff --check
 ```
 
-The [GitHub Actions workflow](.github/workflows/) checks the generator, client parity, tests and whitespace in the latest commit. Verify client discovery separately with the setup guides. The optional [usage report](tools/agent_usage.py) summarizes local Claude Code or Codex session logs. It runs only when invoked.
+The [GitHub Actions workflow](.github/workflows/) checks the generator, client parity, tests and whitespace in the latest commit. Verify client discovery separately with the setup guides.
 
 See [source credits and notices](docs/provenance.md).

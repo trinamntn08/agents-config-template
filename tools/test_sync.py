@@ -94,6 +94,13 @@ class SyncTests(unittest.TestCase):
             guide = (root / "AGENTS.md").read_bytes()
             self.assertTrue(guide.startswith(b"Local instructions\r\n<!-- shared-agents:start -->\r\n"))
             self.assertTrue(guide.endswith(b"<!-- shared-agents:end -->\r\nLocal policy."))
+            for command in (b"tools/agent_usage.py --codex --task", b"tools/agent_usage.py --task",
+                            b"tools/run_read_only.py --usage"):
+                self.assertIn(command, guide)
+                script, *options = command.decode().split()
+                help_text = self.cli(root / script, "--help")
+                for option in options:
+                    self.assertIn(option, help_text)
             self.cli(root / CONFIG / "verify.py")
         for path in (PROFILE, ".claude/settings.json", "docs/agents/project.md"):
             self.assertEqual((self.first / path).read_bytes(), before[path])

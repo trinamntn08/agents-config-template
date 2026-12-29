@@ -11,20 +11,26 @@ Use Python 3.11+ and a signed-in Codex CLI on PATH outside this checkout. On Win
 The launcher disables both delegation features (`multi_agent` and `multi_agent_v2`) with `--disable` and sets `web_search="disabled"` through `-c`. If the CLI rejects a restriction, the launcher exits without retrying.
 
 ```powershell
-python -B tools/run_read_only.py domain-tester "Propose a valid input and a rejected input for this change."
-python -B tools/run_read_only.py ui-tester "Check the expected feedback and keyboard behavior after a rejected edit."
-python -B tools/run_read_only.py change-reviewer "Review the staged diff against HEAD. Check the evidence in the task record."
+python -B tools/run_read_only.py --usage domain-tester "Propose a valid input and a rejected input for this change."
+python -B tools/run_read_only.py --usage ui-tester "Check the expected feedback and keyboard behavior after a rejected edit."
+python -B tools/run_read_only.py --usage change-reviewer "Review the staged diff against HEAD. Check the evidence in the task record."
 ```
 
 Give the reviewer the actual baseline, authors, acceptance criteria, candidate and evidence. The test roles can read fixtures and inspect outputs. The primary agent performs [trials requiring writes](agents/workflow.md#read-only-assignments).
 
-The launcher sets `sandbox=read-only` and `approval_policy=never`. It skips user configuration and local execution rules, disables plugins, apps, hooks, computer use, web search and delegation, and does not request project trust. A model or reasoning effort from your user configuration does not apply. The CLI default model is used unless you add `--model <name>`. Check the startup report for `sandbox: read-only` and `approval: never`. If the CLI or sandbox fails, report the gap. Never retry with writable permissions.
+The launcher sets `sandbox=read-only` and `approval_policy=never`. It skips user configuration and local execution rules, disables plugins, apps, hooks, computer use, web search and delegation, and does not request project trust. A model or reasoning effort from your user configuration does not apply. The CLI default model is used unless you add `--model <name>`. If the CLI or sandbox fails, report the gap. Never retry with writable permissions.
+
+With `--usage`, the launcher reads [CLI events](https://developers.openai.com/codex/noninteractive/) in memory. It prints the answer on standard output and elapsed seconds and token counts on standard error. Keep that usage line for the final reply. Omitting `--usage` retains the normal CLI output, including the startup report where you can check `sandbox: read-only` and `approval: never`.
 
 ## Shared skills
 
 The [shared skills](../.agents/skills/) include `$project-deliver-feature`, `$project-review-change`, `$project-tdd` and `$project-orchestrate`. For example, “Use `$project-deliver-feature` for the form validation fix. Have `ui-builder` reproduce the bug with a failing test, fix it and verify the form with the keyboard. Use the read-only launcher for independent review.”
 
 ## See time and token use
+
+Before each final reply the primary agent runs `python -B tools/agent_usage.py --codex --task`. This [task snapshot](agents/workflow.md#report-task-usage) uses `CODEX_THREAD_ID` and the latest turn in that thread. To inspect the latest turn from another shell, add `--session <thread-id>`. Each worker has its own row, even when two workers share a role. Time is in seconds and token counts are unrounded. Older logs with only cumulative counters cannot supply reliable per-turn counts.
+
+### Project history
 
 Run the [usage report](../tools/agent_usage.py) with Python 3.11 or later. Use `--codex` or `--gpt` for Codex. Without either option, the command shows [Claude Code usage](claude-setup.md#see-time-and-token-use).
 

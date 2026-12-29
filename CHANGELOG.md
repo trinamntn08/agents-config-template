@@ -1,5 +1,10 @@
 # Agent configuration releases
 
+## 1.4.0
+
+- Include time and token counts for each agent in the final reply to every task. Codex and Claude Code use the local task report. Mark missing measurements unavailable.
+- Capture elapsed time and token counts for ephemeral Codex testers and reviewers with `--usage`. Keep the existing project reports and default launcher behavior.
+
 ## 1.3.1
 
 - Verify automatic GitHub App distribution for SmartFlow Sandbox and SmartSmash.
