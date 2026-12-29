@@ -29,9 +29,13 @@ class PrivateTargetTests(unittest.TestCase):
         self.assertLess(text.index("id: scene_read"), text.index("id: plan"))
         self.assertLess(text.index("id: plan"), text.index("permission-contents: write"))
 
-    def test_compare_offers_each_project_and_all(self):
+    def test_compare_uses_selected_registry_and_same_revision_for_sync(self):
         text = (WORKFLOWS / "compare-projects.yml").read_text(encoding="utf-8")
-        options = text.split("options:", 1)[1].split("\n\n", 1)[0].split()
-        for project in ("all", "both", "SmartFlow-Sandbox", "SmartSmash", "SmartScene"):
-            self.assertIn(project, options)
-        self.assertIn("(inputs.project == 'all' || inputs.project == 'both')", text)
+        self.assertIn("distribute.py compare-targets", text)
+        self.assertIn('git show "$commit:tools/agent_config/targets.toml"', text)
+        self.assertIn("git merge-base --is-ancestor", text)
+        self.assertIn("matrix: ${{ fromJSON(needs.select.outputs.matrix) }}", text)
+        self.assertIn("ref: ${{ needs.select.outputs.commit }}", text)
+        self.assertIn("repository: ${{ matrix.repository }}", text)
+        self.assertNotIn("options:", text)
+        self.assertIn("sync.py --check project >/dev/null 2>&1", text)

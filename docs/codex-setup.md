@@ -29,6 +29,7 @@ python -B tools/run_read_only.py --usage change-reviewer "Review the staged diff
 - Run the [configuration checks](../README.md#check-the-configuration).
 - Check for [four skills](../.agents/skills/) and three project agents — `ui-developer`, `core-developer` and `test-developer`.
 - To inspect the launcher's startup report, omit `--usage` for a test run. Expect `sandbox: read-only` and `approval: never`.
+- Confirm `codex exec --help` lists `--web-search` with `disabled`. A CLI that rejects the isolation options must be updated before use. An empty answer or incomplete event stream leaves the review pending. A complete answer with unavailable usage is still usable.
 
 ## See time and token use
 

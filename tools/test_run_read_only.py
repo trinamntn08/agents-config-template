@@ -28,6 +28,8 @@ class ReadOnlyLaunch(unittest.TestCase):
         self.which = self.enterContext(patch("shutil.which", return_value=str(self.root.parent / "codex.exe")))
         self.process = self.enterContext(patch("subprocess.run"))
         self.process.return_value.returncode = 0
+        self.process.return_value.stdout = b"Complete.\n"
+        self.output = self.enterContext(patch("sys.stdout", new_callable=io.StringIO))
         self.errors = self.enterContext(patch("sys.stderr", new_callable=io.StringIO))
 
     def test_isolated_launch(self):
@@ -54,7 +56,7 @@ class ReadOnlyLaunch(unittest.TestCase):
                     for feature in ("multi_agent", "multi_agent_v2", "apps", "plugins", "hooks",
                                     "computer_use", "skill_mcp_dependency_install"):
                         expected += ["--disable", feature]
-                    self.assertEqual(command[1:], expected + ["-c", 'web_search="disabled"', "-"])
+                    self.assertEqual(command[1:], expected + ["--web-search", "disabled", "-"])
 
     def test_model_choice_changes_nothing_else(self):
         self.assertEqual(run_read_only.main(["change-reviewer", "Check"]), 0)
@@ -73,13 +75,14 @@ class ReadOnlyLaunch(unittest.TestCase):
                 del command[position:position + 2]
                 self.assertEqual(command, default)
 
-    def usage(self, *events, code=0):
+    def usage(self, *events, code=0, expected=None):
         self.process.return_value.stdout = b"\n".join(
             event if isinstance(event, bytes) else json.dumps(event).encode() for event in events)
         self.process.return_value.returncode = code
         with patch("sys.stdout", new_callable=io.StringIO) as output, \
                 patch("time.monotonic", side_effect=[10, 12.5]):
-            self.assertEqual(run_read_only.main(["domain-tester", "--usage", "Private brief"]), code)
+            self.assertEqual(run_read_only.main(["domain-tester", "--usage", "Private brief"]),
+                             code if expected is None else expected)
         return output.getvalue(), self.errors.getvalue()
 
     def test_usage_reports_only_the_answer_and_metrics(self):
@@ -119,6 +122,39 @@ class ReadOnlyLaunch(unittest.TestCase):
         self.assertNotIn("Private", errors)
         self.assertIn("domain-tester: 2.5s elapsed, tokens unavailable", errors)
         self.process.assert_called_once()
+
+    def test_usage_requires_a_completed_answer(self):
+        complete = {"type": "turn.completed", "usage": {"input_tokens": 25, "cached_input_tokens": 5,
+                                                         "output_tokens": 7}}
+        message = {"type": "item.completed", "item": {"type": "agent_message", "text": "Private progress"}}
+        blank = {"type": "item.completed", "item": {"type": "agent_message", "text": " \t"}}
+        malformed = {"type": "item.completed", "item": {"type": "agent_message", "text": None}}
+        progress = {"type": "item.completed", "item": {**message["item"], "phase": "commentary"}}
+        for events in ([], [complete], [b"private malformed", complete], [message, blank, complete],
+                       [message, malformed, complete], [message, b"private malformed", complete],
+                       [progress, complete], [complete, message], [message, complete, {"type": "turn.failed"}],
+                       [message], [message, {"type": "turn.failed"}]):
+            with self.subTest(events=events):
+                self.errors.seek(0)
+                self.errors.truncate()
+                output, errors = self.usage(*events, expected=1)
+                self.assertEqual(output, "")
+                self.assertIn("incomplete", errors)
+                self.assertNotIn("private", errors.lower())
+                counts = "20 new input, 5 cached input, 7 output tokens" if complete in events else "tokens unavailable"
+                self.assertIn(counts, errors)
+        final = {"type": "item.completed", "item": {"type": "agent_message", "text": "OK", "phase": "final_answer"}}
+        output, _ = self.usage(final, {"type": "turn.completed"})
+        self.assertEqual(output, "OK\n")
+
+    def test_plain_launch_requires_an_answer(self):
+        for answer in (b"", b" \n"):
+            self.process.return_value.stdout = answer
+            self.assertEqual(run_read_only.main(["change-reviewer", "Check"]), 1)
+            self.assertIn("incomplete", self.errors.getvalue())
+        self.process.return_value.stdout = b"Review complete.\n"
+        self.assertEqual(run_read_only.main(["change-reviewer", "Check"]), 0)
+        self.assertEqual(self.output.getvalue(), "Review complete.\n")
 
     def test_bad_model(self):
         for args in (["--model"], ["--model="], ["--model", "  "], ["--model=--add-dir"], ["--model", "a b"]):

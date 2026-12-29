@@ -3,32 +3,63 @@ name: Compare project snapshots
 on:
   workflow_dispatch:
     inputs:
+      tag:
+        description: Stable release tag with a target registry (leave blank for main)
+        type: string
+        required: false
       project:
-        description: Compare the selected template revision with these projects on main
-        type: choice
+        description: Enabled repository name, all or the legacy alias both
+        type: string
         required: true
         default: all
-        options:
-          - all
-          - both # Legacy alias for all enabled projects
-          - SmartFlow-Sandbox
-          - SmartSmash
-          - SmartScene
 
 permissions:
   contents: read
 
 jobs:
-  compare:
-    if: github.repository == 'trinamntn08/agents-config-template'
+  select:
+    if: github.repository == 'trinamntn08/agents-config-template' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        name: ${{ (inputs.project == 'all' || inputs.project == 'both') && fromJSON('["SmartFlow-Sandbox","SmartSmash","SmartScene"]') || fromJSON(format('[{0}]', toJSON(inputs.project))) }}
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+      commit: ${{ steps.targets.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Select enabled projects from the requested revision
+        id: targets
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          PROJECT: ${{ inputs.project }}
+        run: |
+          commit=$(git rev-parse HEAD)
+          if [[ -n "$TAG" ]]; then
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+            git merge-base --is-ancestor "$commit" HEAD
+          fi
+          git show "$commit:tools/agent_config/targets.toml" > "$RUNNER_TEMP/targets.toml"
+          matrix=$(python -B tools/agent_config/distribute.py compare-targets \
+            --registry "$RUNNER_TEMP/targets.toml" --project "$PROJECT")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+  compare:
+    needs: select
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.select.outputs.commit }}
           path: template
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -46,9 +77,9 @@ jobs:
           permission-contents: read
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: trinamntn08/${{ matrix.name }}
+          repository: ${{ matrix.repository }}
           token: ${{ matrix.name == 'SmartScene' && steps.scene_read.outputs.token || github.token }}
-          ref: main
+          ref: ${{ matrix.branch }}
           path: project
           persist-credentials: false
       - name: Compare locally with the selected release

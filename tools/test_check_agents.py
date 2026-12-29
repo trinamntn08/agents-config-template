@@ -13,6 +13,100 @@ import check_agents
 from check_agents import SLUG
 
 
+class GitProtectionTests(unittest.TestCase):
+    """Run the checker with a real, disposable index and synthetic path names."""
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.git("init", "-q")
+        # Keep project-specific install requirements out of these fixtures.
+        self.profile = self.root / "docs/agents/project.toml"
+        self.profile.parent.mkdir(parents=True)
+        self.profile.write_text('slug = "demo"\ngit_protection = true\n', encoding="utf-8")
+        self.lock = self.profile.with_name("template.lock.toml")
+        self.ignore = self.root / ".gitignore"
+        self.rules = (".env\n.env.*\n!.env.example\n*.pem\n*.key\nsecrets/\nCLAUDE.local.md\n"
+                      ".claude/settings.local.json\n.gemini/settings.local.json\n"
+                      ".codex/config.local.toml\n.codex/auth.json\n")
+        self.ignore.write_text(self.rules, encoding="utf-8")
+        self.enterContext(patch.object(check_agents, "ROOT", self.root))
+        for check in ("check_config", "check_roles", "check_skills", "check_links", "check_instruction_paths"):
+            self.enterContext(patch.object(check_agents, check))
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", self.root, "-c", "user.name=Fixture",
+                               "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
+                               *args], capture_output=True, check=True).stdout
+
+    def check(self, code):
+        with patch("sys.stdout", new_callable=io.StringIO), patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(check_agents.main(), code, errors.getvalue())
+            return errors.getvalue()
+
+    def test_require_project_rules_even_with_personal_exclusions(self):
+        self.check(0)
+        (self.root / ".git/info/exclude").write_text(self.rules, encoding="utf-8")
+        self.ignore.write_text("/.env\n", encoding="utf-8")
+        self.assertIn("nested/.env", self.check(1))
+        self.ignore.write_text(self.rules + "!.codex/auth.json\n", encoding="utf-8")
+        self.assertIn(".codex/auth.json", self.check(1))
+
+    def test_one_release_grace_period_only_for_existing_profiles(self):
+        self.ignore.unlink()
+        self.lock.write_text('version = "2.0.0"\n', encoding="utf-8")
+        self.assertIn("missing Git exclusions", self.check(1))
+        self.profile.write_text('slug = "demo"\n', encoding="utf-8")
+        self.assertIn("warning", self.check(0).lower())
+        self.lock.write_text('version = "2.0.1"\n', encoding="utf-8")
+        self.assertIn("missing Git exclusions", self.check(1))
+        self.lock.unlink()
+        self.assertIn("missing Git exclusions", self.check(1))
+
+    def test_staged_and_committed_files_always_fail_without_modification(self):
+        self.profile.write_text('slug = "demo"\n', encoding="utf-8")
+        self.lock.write_text('version = "2.0.0"\n', encoding="utf-8")
+        for name in (".env", "nested/service.key", ".codex/auth.json", "docs/secrets/password.txt"):
+            path = self.root / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(b"synthetic-content")
+            self.git("add", "-f", name)
+        for committed in (False, True):
+            if committed:
+                self.git("commit", "-qm", "Fixture")
+            for rules in ("", self.rules):
+                with self.subTest(committed=committed, rules=bool(rules)):
+                    self.ignore.write_text(rules, encoding="utf-8")
+                    before = self.git("ls-files", "-s")
+                    error = self.check(1)
+                    for name in (".env", "nested/service.key", ".codex/auth.json", "docs/secrets/password.txt"):
+                        self.assertIn(name, error)
+                        self.assertEqual((self.root / name).read_bytes(), b"synthetic-content")
+                    self.assertNotIn("synthetic-content", error)
+                    self.assertEqual(self.git("ls-files", "-s"), before)
+
+    def test_exceptions_are_exact_and_relative(self):
+        for name in (".env.example", "public.key"):
+            (self.root / name).touch()
+            self.git("add", "-f", name)
+        self.profile.write_text('git_exceptions = ["public.key"]\n', encoding="utf-8")
+        self.check(0)
+        for value in ("*.key", "../public.key", "/public.key", "C:/public.key", "secrets/"):
+            self.profile.write_text(f'git_exceptions = ["{value}"]\n', encoding="utf-8")
+            self.assertIn("git_exceptions", self.check(1))
+
+    def test_tracked_names_ignore_case_but_exceptions_are_literal(self):
+        self.profile.write_text('git_exceptions = ["public.key"]\n', encoding="utf-8")
+        names = (".codex/AUTH.JSON", "Public.KEY", "doc/Secrets/test", ".ENV.EXAMPLE", "claude.LOCAL.md")
+        for name in names:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+            self.git("add", "-f", name)
+        error = self.check(1)
+        for name in names:
+            self.assertIn(name, error)
+
+
 class AgentChecks(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -120,6 +214,7 @@ class AgentChecks(unittest.TestCase):
         for check in ("check_config", "check_roles", "check_skills"):
             self.enterContext(patch.object(check_agents, check))
         subprocess.run(["git", "init", "-q", self.root], check=True)
+        (self.root / ".gitignore").write_text("*\n!docs/\n!docs/*\n", encoding="utf-8")
         name = "docs/draft-setup.md"
         note = self.root / name
         note.write_text("See `missing.py`.", encoding="utf-8")
@@ -149,6 +244,104 @@ class AgentChecks(unittest.TestCase):
                                f"{SLUG}-deliver-feature/SKILL.md")
         with self.assertRaisesRegex(ValueError, "AGENTS.md.*(review-change|deliver-feature)"):
             check_agents.check_skills()
+
+    def test_custom_skill_can_link_to_shared_workflow_and_review(self):
+        local = self.root / ".agents/skills" / f"team-{SLUG}-tdd/SKILL.md"
+        local.parent.mkdir()
+        local.write_text(f"---\nname: {local.parent.name}\n---\n"
+                         "[workflow](../../../docs/agents/workflow.md#choose-the-workflow)\n"
+                         f"[review](../{SLUG}-review-change/SKILL.md)", encoding="utf-8")
+        check_agents.check_skills()
+
+    def test_local_skill_top_level_name_only(self):
+        local = self.root / ".claude/skills" / f"local-{SLUG}/SKILL.md"
+        local.parent.mkdir()
+        for header in (f"name: >-\n  {SLUG}-tdd", f"'name': |- # command\n  {SLUG}-tdd",
+                       f"  name: {SLUG}-tdd\n# comment\n  description: Test",
+                       f"# comment\n\n  name: >-\n    {SLUG}-tdd\n# comment\n  description: Test",
+                       f"  name: |1-\n   {SLUG}-tdd\n # comment\n  description: Test",
+                       f"name: >-\n  {SLUG}-tdd\n # comment\ndescription: foo",
+                       f"name: |3-\n   {SLUG}-tdd\n  # comment\ndescription: foo",
+                       f"name: >-2\n  {SLUG}-tdd\n # comment",
+                       f"name:\n  >-\n    {SLUG}-tdd\n  # comment",
+                       f"name:\n  # comment\n  {SLUG}-tdd # alias",
+                       f'name: "{SLUG}\\u002dtdd" # alias', f'name:\n  "{SLUG}\\u002dtdd" # alias'):
+            with self.subTest(header=header):
+                local.write_text(f"---\n{header}\n---\nLocal skill.\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "duplicate"):
+                    check_agents.check_skills()
+        local.write_text(f'---\nname: local-{SLUG}\nmetadata:\n  name: {SLUG}-tdd\n---\n', encoding="utf-8")
+        check_agents.check_skills()
+        local.write_text(f"---\n# comment\n  description: |\n    name: {SLUG}-tdd\n"
+                         f"  name: local-{SLUG}\n---\n", encoding="utf-8")
+        check_agents.check_skills()
+        # Inside a literal scalar, an equally indented hash belongs to the value.
+        local.write_text(f"---\nname: |2-\n  {SLUG}-tdd\n  # suffix\n---\n", encoding="utf-8")
+        check_agents.check_skills()
+
+    def test_local_skill_name_escapes(self):
+        skill = self.root / ".agents/skills" / f"local-{SLUG}/SKILL.md"
+        skill.parent.mkdir()
+        for escape in (r"\x2d", r"\u002d", r"\U0000002D"):
+            with self.subTest(escape=escape):
+                skill.write_text(f'---\nname: "local{escape}sample"\n---\n', encoding="utf-8")
+                check_agents.check_skills()
+                skill.write_text(f'---\nname: "{SLUG}{escape}tdd"\n---\n', encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "duplicate"):
+                    check_agents.check_skills()
+        for value in (r'"invalid\xzz"', r'"invalid\UFFFFFFFF"', '"unclosed', "*alias", "!!str team", ""):
+            with self.subTest(value=value):
+                skill.write_text(f"---\nname: {value}\n---\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "SKILL.md.*use a simple name"):
+                    check_agents.check_skills()
+
+    def test_local_skill_rejects_old_generated_commands(self):
+        # Excerpts from 1.4.0, kept inline for offline installations.
+        examples = {
+            "tdd": ("# Test-driven development in Service", "## Assign each feature or fix\n\n"
+                    "The primary agent records the base commit, observable acceptance criteria and a test list."),
+            "deliver-feature": ("# Deliver a Service change", "1. Identify the outcome, entry point and "
+                                "[owner](../../../AGENTS.md#repository-map). For each feature or fix, assign one builder"),
+            "orchestrate": ("# Coordinate Service work", "For planning, review or testing alone, stay read-only "
+                            "and return the requested plan, findings or evidence. Skip implementation and publication."),
+        }
+        for command, (title, excerpt) in examples.items():
+            with self.subTest(command=command):
+                name = f"old-{SLUG}-{command}"
+                skill = self.root / f".agents/skills/{name}/SKILL.md"
+                skill.parent.mkdir()
+                skill.write_text(f'---\nname: "{name}"\n---\n\n{title}\n\n{excerpt}\n', encoding="utf-8")
+                try:
+                    with self.assertRaisesRegex(ValueError, "stale"):
+                        check_agents.check_skills()
+                finally:
+                    skill.unlink()
+
+    def test_custom_skills_do_not_mask_missing_or_duplicate_managed_skills(self):
+        for directory in (".agents/skills", ".claude/skills"):
+            local = self.root / directory / f"team-{SLUG}-tdd/SKILL.md"
+            local.parent.mkdir()
+            local.write_text(f"---\nname: {local.parent.name}\n---\n\nSee [rules](../../../AGENTS.md).",
+                             encoding="utf-8")
+            check_agents.check_skills()
+            for entry in (f"name: {SLUG}-tdd", f"\"name\": '{SLUG}-tdd'", f"'name': \"{SLUG}-tdd\" # alias"):
+                local.write_text(f"---\n{entry}\n---\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "duplicate"):
+                    check_agents.check_skills()
+            local.unlink()
+            managed = self.root / directory / f"{SLUG}-tdd/SKILL.md"
+            old = self.root / directory / f"old-{SLUG}-tdd/SKILL.md"
+            old.parent.mkdir()
+            copy = managed.read_text(encoding="utf-8").replace(f"../{SLUG}-", f"../old-{SLUG}-")
+            old.write_text(copy.replace(f'name: "{SLUG}-tdd"', f'name: "old-{SLUG}-tdd"'), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "stale"):
+                check_agents.check_skills()
+            old.unlink()
+            original = managed.read_bytes()
+            managed.unlink()
+            with self.assertRaisesRegex(ValueError, "missing"):
+                check_agents.check_skills()
+            managed.write_bytes(original)
 
     def test_claude_skill_differs_from_shared_skill(self):
         for name in sorted(check_agents.SKILLS):

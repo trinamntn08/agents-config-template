@@ -2,6 +2,11 @@
 
 ## 2.0.0
 
+- Check Git exclusions during installation. Already tracked sensitive paths fail immediately. Existing pinned profiles have this release to add missing ignore rules. See [migration guidance](tools/agent_config/README.md#protect-local-files).
+- Allow distinct project skills alongside the four managed skills and clarify separate push and merge authorization.
+- Replace complete files during generation and sync. Check publication inputs against the prepared digest and mode, and compare enabled projects from the selected registry.
+- Require a reviewer answer and a CLI supporting `--web-search disabled`. Add an offline installation test and a synthetic task report benchmark.
+
 - Rename `ui-builder` to `ui-developer`, `domain-builder` to `core-developer` and `tdd-engineer` to `test-developer` across all three clients. Responsibilities, tool permissions and read-only roles stay the same.
 - Existing projects need a [one-time manual migration](tools/agent_config/README.md#rename-the-developer-roles) before automated updates can resume.
 

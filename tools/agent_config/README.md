@@ -53,15 +53,52 @@ In every project with a lock, also run the following command locally and in CI.
 python -B tools/agent_config/verify.py
 ```
 
+In a pinned project, add these steps to a checkout job with Git and Python 3.11+ available. Run verification unconditionally so a deleted lock fails the job.
+
+```yaml
+- name: Verify the pinned agent release
+  run: python -B tools/agent_config/verify.py
+- name: Check client settings and project rules
+  run: python -B tools/check_agents.py
+- name: Run installed tests
+  run: python -B -m unittest discover -s tools -p 'test_*.py'
+```
+
 The [verifier](verify.py) checks the pinned tools and generated output without fetching anything. It catches accidental edits. A maintainer can confirm the snapshot against the actual template revision using the [release comparison](#compare-and-update-projects). Keep access tokens out of project CI.
 
 Stage new documentation before relying on the link check. Confirm [read-only assignments](../../docs/agents/workflow.md#read-only-assignments) in the clients. The generator never removes files. Review unexpected roles before continuing.
+
+Projects can add local skills in either client directory. Use a distinct directory and a simple top-level name such as `name: service-build` in the Markdown frontmatter. The checker recognizes common scalar forms of this field and checks for managed names and old generated copies. It does not validate general YAML or client discovery. Keep the four generated skills in both directories and remove obsolete generated copies when changing the prefix. The restrictions on role files still apply.
+
+## Protect local files
+
+For a new installation, set `git_protection = true` in the [project profile](../../docs/agents/project.toml). Merge these rules into the project's root `.gitignore` before staging any project files. Preserve other project rules.
+
+```gitignore
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+CLAUDE.local.md
+.claude/settings.local.json
+.gemini/settings.local.json
+.codex/config.local.toml
+.codex/auth.json
+```
+
+Run `python -B tools/check_agents.py` before and after staging. It tests representative file names against project rules. Personal Git exclusions cannot satisfy the check. For existing pinned projects whose profiles lack `git_protection`, release 2.0.0 warns about missing rules. Fix the rules and set the field to true. Later releases fail the check if the rules are still missing.
+
+**Tracked sensitive paths fail immediately**, even on an upgrade and even when Git now ignores those names. The checker lists matching index paths for manual review. It does not inspect their contents or change the index. This check cannot find secrets embedded in other files or remove anything from history.
+
+Keep only placeholders in `.env.example`. For an intentionally versioned file such as a public test key, document the reason and add an exact path to the top level of the profile, for example `git_exceptions = ["tests/public.key"]`. Wildcards and directory exceptions are invalid. This setting does not change Git's ignore rules or the client's read permissions.
 
 ## Adopt in an existing repository
 
 Work on a clean branch and review any existing setup before the first sync. A release can replace files at managed paths. Keep valuable local behavior in the project instructions.
 
-1. Prepare the root instructions with one shared marker pair. Keep the project map, checks and Git policy. Set up the [profile](../../docs/agents/project.toml), [role instructions](../../docs/agents/project.md), client setup guides and local permissions. Keep the relevant attribution and notices.
+1. Prepare the root instructions with one shared marker pair. Keep the project map, checks and Git policy. Set up the [profile](../../docs/agents/project.toml), [Git exclusions](#protect-local-files), [role instructions](../../docs/agents/project.md), client setup guides and local permissions. Copy the template's `docs/provenance.md` and `docs/notices/smartsmash.txt` together. Adapt the setup links to your README.
 2. Keep the plugin manifest under the project slug. Match the profile's checks and Git anchors to the headings in AGENTS.md. Merge the agent checks into the project's CI while preserving its build jobs.
 3. For an older installation, inspect the restricted profiles for `graph-tester` and `workspace-tester`. Use `git mv` to rename them to `domain-tester` and `ui-tester` respectively in `.codex/read-only/`, `.claude/agents/` and the project's Antigravity plugin agents directory. Leave the six staged renames unmodified until sync. Rename the corresponding headings and command examples in the local guides. Never leave a second profile in a writable location.
 4. If the project has 1.x developer profiles, [rename them](#rename-the-developer-roles) before sync. From the private template, [preview and apply the release](#compare-and-update-projects). Validate the resulting project, review the complete diff including new files and confirm that local rules survived.
@@ -114,5 +151,7 @@ python -B tools/agent_config/sync.py --check ../SmartFlow-Sandbox ../SmartSmash
 ```
 
 Preview lists proposed changes. Apply updates the managed tools, rendered clients, common instructions and lock. Check reports differences without writing. Review, test and commit each project's update separately. The lock records the source, version, full commit and SHA-256 digest. The template's distribution script stays in the private repository.
+
+Generation and sync replace files individually. Sync writes the lock last. After an interruption, inspect the reported projects and preview the same release again. Retry the incomplete and pending projects. If sync reports a local edit, reconcile it manually before retrying. Completed files can remain in place. Check each resulting project with the [local and CI checks](#update-a-checkout).
 
 To check an older project, use its locked commit in a separate clean template checkout. To roll back, revert the project's update commit or apply the previous release, then repeat both sets of checks. Review obsolete files and role migrations separately.

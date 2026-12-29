@@ -5,6 +5,7 @@ from itertools import chain
 import json
 from pathlib import Path
 import re
+import secrets
 import stat
 import sys
 import tomllib
@@ -199,6 +200,43 @@ def differences(root, extra=()):
         raise ValueError("Review and remove unexpected role files manually:\n" + paths)
 
 
+def replace_file(path, data):
+    """Keep the previous file intact until a complete replacement is closed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else None
+    # Replacing a read-only file can succeed on POSIX and leak a read-only temporary on Windows.
+    if mode is not None and not mode & 0o222:
+        raise PermissionError(f"Refusing to replace read-only file: {path}")
+    temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
+    stream = temporary.open("xb")
+    try:
+        with stream:
+            if mode is not None:
+                temporary.chmod(mode)
+            if stream.write(data) != len(data):
+                raise OSError(f"Short write for {path}")
+        temporary.replace(path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def process_changes(projects, write):
+    """Apply prevalidated changes in order, or just list the pending files."""
+    for current, changes in enumerate(projects.values()):
+        try:
+            for path, expected in changes:
+                print(path)
+                if write:
+                    replace_file(path, expected.encode("utf-8"))
+        except (OSError, KeyboardInterrupt):
+            if write:
+                for index, project in enumerate(projects):
+                    state = "Completed" if index < current else "Incomplete" if index == current else "Pending"
+                    print(f"{state}: {project}", file=sys.stderr)
+            raise
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Report stale files without writing them")
@@ -206,16 +244,12 @@ def main():
     args = parser.parse_args()
     try:
         # Validate all inputs and destinations before writing to any project.
-        changes = [pair for root in args.roots for pair in differences(root.resolve())]
-        for path, expected in changes:
-            print(path)
-            if not args.check:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(expected.encode("utf-8"))
+        projects = {root: list(differences(root)) for root in dict.fromkeys(p.resolve() for p in args.roots)}
+        process_changes(projects, not args.check)
     except (OSError, ValueError, KeyError) as error:
         print(f"Agent generation failed: {error}", file=sys.stderr)
         return 1
-    return int(args.check and bool(changes))
+    return int(args.check and any(projects.values()))
 
 
 if __name__ == "__main__":

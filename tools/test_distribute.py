@@ -1,11 +1,13 @@
 """Test release selection and preparation in disposable template and project checkouts."""
 
+import hashlib
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 
 if __package__:
@@ -69,7 +71,7 @@ class DistributionTests(unittest.TestCase):
 
         (cls.consumer / PROFILE).parent.mkdir(parents=True)
         (cls.consumer / PROFILE).write_bytes(
-            b'project = "Service"\nslug = "service"\nchecks = "checks"\ngit = "policy"\n')
+            b'project = "Service"\nslug = "service"\nchecks = "checks"\ngit = "policy"\ngit_protection = true\n')
         (cls.consumer / "AGENTS.md").write_bytes(
             b"Local\r\n<!-- shared-agents:start -->\r\nold\r\n<!-- shared-agents:end -->\r\nEnd.")
         git(cls.consumer, "init", "-q")
@@ -93,9 +95,9 @@ class DistributionTests(unittest.TestCase):
         shutil.copytree(self.template, self.source)
         shutil.copytree(self.consumer, self.target)
 
-    def cli(self, command, *, tag="v1.1.0", project="SmartSmash", error=None):
-        args = [sys.executable, "-B", self.source / CONFIG / "distribute.py",
-                command, "--tag", tag, "--project", project]
+    def cli(self, command, *, tag="v1.1.0", project="SmartSmash", registry=None, error=None):
+        args = [sys.executable, "-B", self.source / CONFIG / "distribute.py", command, "--project", project]
+        args.extend(["--registry", registry] if registry else ["--tag", tag])
         if command == "prepare":
             args.extend(["--target", self.target, "--output", self.output])
         result = subprocess.run(args, cwd=self.source, capture_output=True, encoding="utf-8")
@@ -104,14 +106,27 @@ class DistributionTests(unittest.TestCase):
             self.assertIn(error, result.stderr)
             return
         self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(result.stdout if command == "targets" else self.output.read_text(encoding="utf-8"))
+        return json.loads(self.output.read_text(encoding="utf-8") if command == "prepare" else result.stdout)
+
+    def test_compare_uses_selected_registry_and_shared_validation(self):
+        registry = self.target / TARGETS
+        self.cli("compare-targets", registry=registry, error="targets.toml")
+        registry.write_text(MATRIX.replace("SmartSmash", "NewApp"), encoding="utf-8")
+        expected = dict(repository="trinamntn08/NewApp", name="NewApp", branch="main")
+        for project in ("NewApp", "all", "both"):
+            result = self.cli("compare-targets", registry=registry, project=project)
+            self.assertEqual(result, {"include": [expected]})
+        self.cli("compare-targets", registry=registry, project="SmartFlow-Sandbox", error="enabled")
+        registry.write_text(MATRIX.replace(REPO, "other/SmartSmash"), encoding="utf-8")
+        self.cli("compare-targets", registry=registry, error="repository")
 
     def test_release_registry_selects_individual_projects_and_all(self):
         shutil.copyfile(Path(__file__).resolve().parents[1] / TARGETS, self.source / TARGETS)
         publish_main(self.source)
         git(self.source, "tag", "-f", "v1.1.0")
-        projects = [dict(repository=f"trinamntn08/{name}", name=name, branch="main")
-                    for name in ("SmartFlow-Sandbox", "SmartSmash", "SmartScene")]
+        registry = tomllib.loads((self.source / TARGETS).read_text(encoding="utf-8"))
+        projects = [dict(repository=item["repository"], name=item["repository"].split("/")[1],
+                         branch=item["branch"]) for item in registry["targets"] if item["enabled"]]
         for project in projects:
             with self.subTest(name=project["name"]):
                 self.assertEqual(self.cli("targets", project=project["name"]), {"include": [project]})
@@ -164,8 +179,10 @@ class DistributionTests(unittest.TestCase):
         before = contents(self.target)
         report = self.cli("prepare")
         changed = sorted(["AGENTS.md", LOCK, VERSION, CONFIG + "/roles.md"])
+        manifest = {name: {"sha256": hashlib.sha256((self.target / name).read_bytes()).hexdigest(),
+                           "mode": "100644"} for name in changed}
         self.assertEqual(report, dict(repository=REPO, branch="main", base_sha=self.base_sha,
-                                      version="1.1.0", previous_version="1.0.0", files=changed))
+                                      version="1.1.0", previous_version="1.0.0", files=changed, manifest=manifest))
         after = contents(self.target)
         self.assertEqual(sorted(name for name, value in after.items() if before.get(name) != value), changed)
         self.assertTrue(after["AGENTS.md"].startswith(b"Local\r\n<!-- shared-agents:start -->\r\n"))
@@ -174,7 +191,9 @@ class DistributionTests(unittest.TestCase):
         self.assertNotIn(TARGETS, after)
         publish_main(self.target)
         self.output.unlink()
-        self.assertEqual(self.cli("prepare")["files"], [])
+        retry = self.cli("prepare")
+        self.assertEqual(retry["files"], [])
+        self.assertEqual(retry["manifest"], {})
         self.assertEqual(contents(self.target), after)
 
     def test_reject_drift_without_writing(self):
