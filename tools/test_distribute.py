@@ -36,6 +36,23 @@ def publish_main(root):
     return sha
 
 
+class DistributionWorkflowTests(unittest.TestCase):
+    def setUp(self):
+        workflow = Path(__file__).resolve().parents[1] / ".github/workflows/distribute-release.yml"
+        validate_job = workflow.read_text(encoding="utf-8").split("\n  validate:\n", 1)[1]
+        self.guard = validate_job.split("\n    runs-on:", 1)[0]
+
+    def test_validation_admits_the_public_template(self):
+        self.assertNotRegex(self.guard, r"\bgithub\.event\.repository\.(private|visibility)\b",
+                            "Repository visibility must not skip the canonical release workflow")
+
+    def test_validation_remains_scoped_to_trusted_events(self):
+        self.assertIn("github.repository == 'trinamntn08/agents-config-template'", self.guard)
+        self.assertIn("github.event_name == 'release' && !github.event.release.prerelease", self.guard)
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
+                      self.guard)
+
+
 class DistributionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
