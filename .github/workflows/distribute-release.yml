@@ -33,7 +33,6 @@ jobs:
   validate:
     if: >-
       github.repository == 'trinamntn08/agents-config-template' &&
-      github.event.repository.private &&
       ((github.event_name == 'release' && !github.event.release.prerelease) ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
@@ -108,6 +107,7 @@ jobs:
           PROJECT: ${{ matrix.name }}
           PREVIEW: ${{ inputs.dry_run }}
           APP_ID: ${{ vars.AGENT_BOT_APP_ID }}
+          APP_KEY_CONFIGURED: ${{ secrets.AGENT_BOT_PRIVATE_KEY != '' }}
         run: |
           python -B template/tools/agent_config/distribute.py prepare --tag "$TAG" \
             --project "$PROJECT" --target "$GITHUB_WORKSPACE/project" --output "$RUNNER_TEMP/plan.json"
@@ -119,9 +119,10 @@ jobs:
             echo "Already up to date." >> "$GITHUB_STEP_SUMMARY"
           elif [[ "$PREVIEW" == true ]]; then
             echo "Preview only." >> "$GITHUB_STEP_SUMMARY"
-          elif [[ -z "$APP_ID" ]]; then
-            echo "::warning::Preview only. Configure the GitHub App and retry this release."
-            echo "Publication skipped. Set up the GitHub App and retry." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ -z "$APP_ID" || "$APP_KEY_CONFIGURED" != true ]]; then
+            echo "::error::Configure AGENT_BOT_APP_ID and AGENT_BOT_PRIVATE_KEY to publish update PRs."
+            echo "Publication blocked. Set up the GitHub App and retry." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           else
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
