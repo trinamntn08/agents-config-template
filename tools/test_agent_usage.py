@@ -122,10 +122,10 @@ class UsageReport(unittest.TestCase):
         self.log("one.jsonl", prompt(0), reply(1, "m1"))
         for name, minutes in (("a", 2), ("b", 4), ("c", 9)):
             self.log(f"one/subagents/agent-{name}.jsonl", prompt(0),
-                     reply(minutes, name, attributionAgent="ui-builder"))
+                     reply(minutes, name, attributionAgent="ui-developer"))
         rows = self.rows()
-        self.assertEqual(list(rows), ["ui-builder", "main session"])
-        self.assertEqual(rows["ui-builder"], ["3", "4.0", "15.0", "0.0", "6", "9", "3", "75%"])
+        self.assertEqual(list(rows), ["ui-developer", "main session"])
+        self.assertEqual(rows["ui-developer"], ["3", "4.0", "15.0", "0.0", "6", "9", "3", "75%"])
 
     def test_agent_names(self):
         self.log("one/subagents/agent-a.jsonl", prompt(0), reply(1, "a", attributionAgent="change-reviewer"),
@@ -147,15 +147,15 @@ class UsageReport(unittest.TestCase):
     def test_resumed_session_counts_once(self):
         # Claude copies the earlier entries into the new log when a session is resumed.
         start = [prompt(0), reply(1, "m1")]
-        agent = [prompt(0), reply(3, "a1", attributionAgent="ui-builder")]
+        agent = [prompt(0), reply(3, "a1", attributionAgent="ui-developer")]
         self.log("one.jsonl", *start, reply(2, "m2"))
         self.log("two.jsonl", *start, prompt(5), reply(6, "m3"))
         self.log("one/subagents/agent-a.jsonl", *agent, meta={"finished": True, "stoppedForCopy": True})
-        self.log("two/subagents/agent-a.jsonl", *agent, meta={"agentType": "ui-builder", "description": "Panel"})
+        self.log("two/subagents/agent-a.jsonl", *agent, meta={"agentType": "ui-developer", "description": "Panel"})
         rows = self.rows()
         self.assertEqual(rows["main session"][:3], ["1", "3.0", "3.0"])
         self.assertEqual(rows["main session"][6], "3")
-        self.assertEqual(rows["ui-builder"][:2], ["1", "3.0"])
+        self.assertEqual(rows["ui-developer"][:2], ["1", "3.0"])
         self.assertEqual(self.report().count("Panel"), 1)
 
     def test_waiting_for_a_person_is_not_work(self):
@@ -212,8 +212,8 @@ class UsageReport(unittest.TestCase):
     def test_longest_tasks(self):
         for minute in range(1, 8):
             self.log(f"one/subagents/agent-{minute}.jsonl", prompt(0),
-                     reply(minute, f"m{minute}", attributionAgent="ui-builder"),
-                     meta={"agentType": "ui-builder", "description": f"Task {minute}"})
+                     reply(minute, f"m{minute}", attributionAgent="ui-developer"),
+                     meta={"agentType": "ui-developer", "description": f"Task {minute}"})
         tasks = re.findall(r"Task \d", self.report())
         self.assertEqual(tasks, ["Task 7", "Task 6", "Task 5", "Task 4", "Task 3"])
 
@@ -226,9 +226,9 @@ class UsageReport(unittest.TestCase):
         self.assertEqual(self.rows()["main session"], ["1", "1.0", "1.0", "0.0", "2", "3", "1", "100%"])
 
     def test_unfinished_details(self):
-        path = self.log("one/subagents/agent-a.jsonl", prompt(0), reply(1, "a", attributionAgent="ui-builder"))
+        path = self.log("one/subagents/agent-a.jsonl", prompt(0), reply(1, "a", attributionAgent="ui-developer"))
         path.with_name("agent-a.meta.json").write_text('{"agentType": "ui-bu', encoding="utf-8")
-        self.assertEqual(list(self.rows()), ["ui-builder"])
+        self.assertEqual(list(self.rows()), ["ui-developer"])
 
     def test_no_runs(self):
         self.assertIn(str(self.logs), self.report(code=1))

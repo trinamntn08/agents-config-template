@@ -126,7 +126,9 @@ class SyncTests(unittest.TestCase):
         self.sync("--apply", self.first)
         original = contents(self.first)
         commit(self.first)
-        (self.source / CONFIG / "VERSION").write_bytes(b"2.0.0\n")
+        version = self.source / CONFIG / "VERSION"
+        major = int(version.read_text(encoding="utf-8").split(".")[0])
+        version.write_bytes(f"{major + 1}.0.0\n".encode())
         with (self.source / CONFIG / "roles.md").open("ab") as out:
             out.write(b"\nA new shared rule.\n")
         commit(self.source)
@@ -155,7 +157,7 @@ class SyncTests(unittest.TestCase):
     def test_local_verification_checks_pin_source_and_client_drift(self):
         self.sync("--apply", self.first)
         verify = self.first / CONFIG / "verify.py"
-        for name in (LOCK, CONFIG + "/roles.toml", "tools/run_read_only.py", ".claude/agents/ui-builder.md"):
+        for name in (LOCK, CONFIG + "/roles.toml", "tools/run_read_only.py", ".claude/agents/ui-developer.md"):
             with self.subTest(path=name):
                 path = self.first / name
                 original = path.read_bytes()
@@ -225,6 +227,32 @@ class SyncTests(unittest.TestCase):
         local.write_bytes(b"untracked")
         self.sync("--apply", self.second, success=False)
         self.assertEqual(local.read_bytes(), b"untracked")
+
+    def test_developer_roles_require_unmodified_staged_renames(self):
+        renames = []
+        for folder, suffix in ((".codex/agents", ".toml"), (".claude/agents", ".md"),
+                               (".agents/plugins/service/agents", ".md")):
+            (self.first / folder).mkdir(parents=True)
+            for old, new in (("ui-builder", "ui-developer"), ("domain-builder", "core-developer"),
+                             ("tdd-engineer", "test-developer")):
+                source = f"{folder}/{old}{suffix}"
+                (self.first / source).write_bytes(source.encode())
+                renames.append((source, f"{folder}/{new}{suffix}"))
+        commit(self.first)
+        before = contents(self.first)
+        self.assertIn("ui-builder", self.sync("--apply", self.first, success=False))
+        self.assertEqual(contents(self.first), before)
+
+        for source, target in renames:
+            git(self.first, "mv", source, target)
+        edited = self.first / ".codex/agents/ui-developer.toml"
+        edited.write_bytes(b"Local change")
+        before = contents(self.first)
+        self.assertIn("refusing to replace local changes", self.sync("--apply", self.first, success=False))
+        self.assertEqual(contents(self.first), before)
+        git(self.first, "restore", ".codex/agents/ui-developer.toml")
+        self.sync("--apply", self.first)
+        self.sync("--check", self.first)
 
     def test_reject_wrong_roots_redirects_and_stale_roles(self):
         self.sync("--apply", self.source, success=False)

@@ -64,7 +64,29 @@ Work on a clean branch and review any existing setup before the first sync. A re
 1. Prepare the root instructions with one shared marker pair. Keep the project map, checks and Git policy. Set up the [profile](../../docs/agents/project.toml), [role instructions](../../docs/agents/project.md), client setup guides and local permissions. Keep the relevant attribution and notices.
 2. Keep the plugin manifest under the project slug. Match the profile's checks and Git anchors to the headings in AGENTS.md. Merge the agent checks into the project's CI while preserving its build jobs.
 3. For an older installation, inspect the restricted profiles for `graph-tester` and `workspace-tester`. Use `git mv` to rename them to `domain-tester` and `ui-tester` respectively in `.codex/read-only/`, `.claude/agents/` and the project's Antigravity plugin agents directory. Leave the six staged renames unmodified until sync. Rename the corresponding headings and command examples in the local guides. Never leave a second profile in a writable location.
-4. From the private template, [preview and apply the release](#compare-and-update-projects). Validate the resulting project, review the complete diff including new files and confirm that local rules survived.
+4. If the project has 1.x developer profiles, [rename them](#rename-the-developer-roles) before sync. From the private template, [preview and apply the release](#compare-and-update-projects). Validate the resulting project, review the complete diff including new files and confirm that local rules survived.
+
+## Rename the developer roles
+
+Projects upgrading from 1.x need one manual update. The generator rejects obsolete profiles and automated releases cannot rename project-owned headings. New projects can skip this step.
+
+1. Start on a clean project branch. For a pinned project, run `python -B tools/agent_config/verify.py` before making changes. Review the old profiles and confirm the new paths are free.
+2. From the **project root**, stage the nine renames. This Git Bash example uses the default plugin slug. Replace `project` with the slug from `docs/agents/project.toml` if needed.
+
+```sh
+for dir in .codex/agents .claude/agents .agents/plugins/project/agents; do
+  ext=md
+  if [ "$dir" = .codex/agents ]; then ext=toml; fi
+  git mv "$dir/ui-builder.$ext" "$dir/ui-developer.$ext"
+  git mv "$dir/domain-builder.$ext" "$dir/core-developer.$ext"
+  git mv "$dir/tdd-engineer.$ext" "$dir/test-developer.$ext"
+done
+```
+
+3. Keep the staged profiles unmodified and uncommitted. From a clean checkout of the **new template release**, [preview, apply and check the update](#compare-and-update-projects). Sync regenerates the profiles and the shared section of AGENTS.md.
+4. In the project, apply the same three renames to the headings in `docs/agents/project.md`, the local sections of AGENTS.md, setup guides and saved prompts. Keep the three read-only roles unchanged. Stage the complete update, [run the checks](#update-a-checkout) and review the diff before committing. Restart the clients to load the new names.
+
+Merge the migration as one change. Future releases can use automated distribution again. To roll back across the rename, revert the entire migration together.
 
 ## Change the skill prefix
 

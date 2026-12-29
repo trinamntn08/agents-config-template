@@ -35,11 +35,11 @@ Use the [repository map](../../AGENTS.md#repository-map) for ownership and the [
 
 For a focused change, report the evidence in the response. For dependent changes or a handoff, maintain one [task record](handoff_template.md) in the project location. Use orchestration for test campaigns and handoffs. On resume, compare the recorded revision, local edits and evidence with the checkout.
 
-Verify documentation directly. Use TDD for new checker behavior. When `tdd-engineer` owns a shared case, confirm its expected failure before assigning dependent implementation and repeat the assertion after integration. Exercise the actual target platform, update affected documentation and give the reviewer the commands, results and any unavailable checks.
+Verify documentation directly. Use TDD for new checker behavior. When `test-developer` owns a shared case, confirm its expected failure before assigning dependent implementation and repeat the assertion after integration. Exercise the actual target platform, update affected documentation and give the reviewer the commands, results and any unavailable checks.
 
 ## Read-only assignments
 
-Use the restricted roles for `domain-tester`, `ui-tester` and `change-reviewer`. The two builders and `tdd-engineer` keep their editing tools.
+Use the restricted roles for `domain-tester`, `ui-tester` and `change-reviewer`. The three developer roles keep their editing tools.
 
 - In Codex, run [the launcher](../../tools/run_read_only.py) from the root with Python 3.11+ and a signed-in Codex CLI. For example, `python -B tools/run_read_only.py --usage domain-tester "Check the supplied example and propose one invalid input."` Use a fresh invocation for each assignment. The launcher checks the installed roles and starts a read-only session with approvals disabled. On Windows it requires MXC. Never load these profiles into a writable subagent.
 - In Claude Code, select the named project agent. It can read and search files. Its Bash calls pass through [a command guard](../../tools/review_git.py) that allows one Git inspection command at a time, such as `git diff` or `git log`, and blocks everything else. Accept the workspace trust prompt first, because Claude Code skips the guard in an untrusted folder. Python must be available as `python`. Otherwise the guard blocks every command.

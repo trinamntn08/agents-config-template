@@ -17,7 +17,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 READ_ONLY_ROLES = {"domain-tester", "ui-tester", "change-reviewer"}
-ROLES = {"ui-builder", "domain-builder", "tdd-engineer"} | READ_ONLY_ROLES
+ROLES = {"ui-developer", "core-developer", "test-developer"} | READ_ONLY_ROLES
 SLUG = tomllib.loads((ROOT / "docs/agents/project.toml").read_text(encoding="utf-8"))["slug"]
 TDD_SKILL = f"{SLUG}-tdd"
 SKILL_LINKS = {

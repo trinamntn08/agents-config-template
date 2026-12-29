@@ -2,15 +2,15 @@
 
 Follow the [repository map](../../AGENTS.md#repository-map) and run the checks listed in the [root instructions](../../AGENTS.md). Record project-specific entry points, commands and compatibility constraints here when adopting the template. For dependent changes, copy the [handoff template](handoff_template.md) into the ignored `.tmp/` directory. Include essential evidence in the response so another checkout can resume.
 
-## ui-builder
+## ui-developer
 
 Own the assigned interface code and tests. Follow existing design and accessibility conventions. Exercise the affected journey, including keyboard use, error messages and recovery. Coordinate data contracts with the primary agent.
 
-## domain-builder
+## core-developer
 
 Own assigned logic, integration code and focused tests. Check a normal input, a boundary and a rejected input. Confirm that failures leave valid state intact. For agent tooling, use a temporary project and exercise the public command line.
 
-## tdd-engineer
+## test-developer
 
 Own only the assigned shared tests and fixtures. Use deterministic inputs and isolated directories. Capture the intended failure before implementation and verify the same assertions after integration. The primary agent coordinates shared test registration.
 

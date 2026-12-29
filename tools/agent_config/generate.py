@@ -12,7 +12,7 @@ import tomllib
 
 SOURCE = Path(__file__).resolve().parent
 READ_ONLY_ROLES = {"domain-tester", "ui-tester", "change-reviewer"}
-ROLES = {"ui-builder", "domain-builder", "tdd-engineer"} | READ_ONLY_ROLES
+ROLES = {"ui-developer", "core-developer", "test-developer"} | READ_ONLY_ROLES
 SKILLS = {"deliver-feature.md", "orchestrate.md", "review-change.md", "tdd.md"}
 SHARED_FILES = {
     ".clang-format", ".codex/config.toml", "CLAUDE.md", "GEMINI.md",
@@ -43,17 +43,17 @@ def quote(value):
 
 
 def role_files(name, description, body, slug):
-    """Use the same role text everywhere. Only builders and test authors can edit."""
+    """Use the same role text everywhere. Only developer roles can edit."""
     if not SLUG.fullmatch(name):
         raise ValueError(f"Invalid role name: {name}")
-    builder = name in {"ui-builder", "domain-builder"}
-    writer = builder or name == "tdd-engineer"
+    implements_product = name in {"ui-developer", "core-developer"}
+    writer = implements_product or name == "test-developer"
     claude = dict(tools="Read, Glob, Grep, Bash", hooks=COMMAND_GUARD)
     antigravity = dict(subagent=True, mainAgent=False)
     if writer:
         claude = dict(tools="Read, Edit, Write, Bash, Glob, Grep")
         antigravity["tools"] = ["read_file", "edit_file", "write_file", "run_command"]
-        if builder:
+        if implements_product:
             claude["tools"] += ", WebFetch, WebSearch"
             antigravity["tools"].extend(["manage_task", "search_web"])
     else:

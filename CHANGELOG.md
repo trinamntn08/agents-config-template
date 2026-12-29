@@ -1,5 +1,10 @@
 # Agent configuration releases
 
+## 2.0.0
+
+- Rename `ui-builder` to `ui-developer`, `domain-builder` to `core-developer` and `tdd-engineer` to `test-developer` across all three clients. Responsibilities, tool permissions and read-only roles stay the same.
+- Existing projects need a [one-time manual migration](tools/agent_config/README.md#rename-the-developer-roles) before automated updates can resume.
+
 ## 1.4.0
 
 - Include time and token counts for each agent in the final reply to every task. Codex and Claude Code use the local task report. Mark missing measurements unavailable.

@@ -6,7 +6,7 @@ Open the repository root and start a fresh session. Trust the workspace so Antig
 
 The workspace plugin [.agents/plugins/project/](../.agents/plugins/project/plugin.json) contains the [six project roles](../AGENTS.md#project-roles-and-skills). They share names, descriptions and instructions with Codex and Claude Code and inherit the session model. The four workflows live in [.agents/skills/](../.agents/skills/). Use [project-orchestrate](../.agents/skills/project-orchestrate/SKILL.md) to coordinate shared tests and separate domain and UI checks.
 
-For each feature or bug fix, assign a builder and a different read-only reviewer. Only a [very small fix](agents/workflow.md#choose-the-workflow) can skip the reviewer. Use separate subagents or separate agent sessions. The delivery and review workflows both use [project-tdd](../.agents/skills/project-tdd/SKILL.md).
+For each feature or bug fix, assign a UI or core developer and a different read-only reviewer. Only a [very small fix](agents/workflow.md#choose-the-workflow) can skip the reviewer. Use separate subagents or separate agent sessions. The delivery and review workflows both use [project-tdd](../.agents/skills/project-tdd/SKILL.md).
 
 ## Read-only roles
 

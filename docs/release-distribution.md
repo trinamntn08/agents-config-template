@@ -13,6 +13,8 @@ Limit write access to the template to trusted release maintainers. The workflow 
 
 ## Preview and publish
 
+Projects pinned to 1.x need a [one-time manual update](../tools/agent_config/README.md#rename-the-developer-roles) to adopt the developer names. After tagging the release, merge the migration in each affected project before previewing distribution. Otherwise the old profiles block preparation.
+
 1. Review the [changes](../CHANGELOG.md), [snapshot list](../tools/agent_config/verify.py), [generated files](../tools/agent_config/generate.py) and [target list](../tools/agent_config/targets.toml). Run the [configuration checks](../README.md#check-the-configuration). Push the reviewed release branch and merge it into `main`. Push an annotated tag on the merged commit that matches [VERSION](../tools/agent_config/VERSION).
 2. From **Actions → Distribute agent release → Run workflow**, select `main`, enter the tag, leave **Preview only** checked and use `all` or one repository name such as `SmartScene`. The legacy selector `both` means all enabled projects for the selected tag. Inspect the file lists for public projects and the changed file count for SmartScene in the run summary. For the full diff, [apply locally](../tools/agent_config/README.md#compare-and-update-projects) in disposable copies. Check that the release is suitable for public distribution.
 3. Publish a stable GitHub Release for that tag. Each project must already have a valid lock. [Preparation](../tools/agent_config/distribute.py) compares the project with its previously tagged snapshot, updates managed files in a disposable checkout and verifies the result. A project already at this version needs no PR.

@@ -2,6 +2,34 @@
 
 One set of roles and workflows for **Codex, Claude Code and Antigravity**. Each client reads its own committed files. The [generator](tools/agent_config/README.md) keeps them in sync, and GitHub Actions checks every push and pull request. Projects keep their local policies and can pin a reviewed release of the shared tools.
 
+## How the agents work together
+
+Suppose you ask for a **Save Project** button. The primary agent splits the work and defines what success looks like. When you reopen the saved file, every edit should still be there.
+
+```mermaid
+flowchart TD
+    accTitle: Adding a Save Project button
+    accDescr: The test developer checks that edits survive reopening. The UI and core developers implement saving in parallel. The primary agent integrates their work before the same test runs again and an independent reviewer checks the change.
+    test["<b>test-developer</b><br/>Writes a failing test for<br/>saving and reopening"]
+    test --> ui["<b>ui-developer</b><br/>Adds the Save button"]
+    test --> core["<b>core-developer</b><br/>Reads and writes files"]
+    ui --> integrate("<b>Primary agent</b><br/>Combines the changes")
+    core --> integrate
+    integrate --> retest["<b>test-developer</b><br/>Reruns the same test"]
+    retest -->|Test passes| review(["<b>change-reviewer</b><br/>Reviews code and results"])
+```
+
+The UI and core developers each test their own code. The primary agent brings in `test-developer` when a test spans several parts of the application. For a change to the button label alone, `ui-developer` can handle the work and its tests.
+
+| Role | Responsibility |
+| --- | --- |
+| `ui-developer` | Builds the interface, including controls, wording and accessibility |
+| `core-developer` | Implements application logic, APIs, integrations and data storage |
+| `test-developer` | Writes shared acceptance tests and prepares test data |
+| `ui-tester` | Independently checks user journeys, feedback and accessibility (read-only) |
+| `domain-tester` | Independently checks business rules, data and integrations (read-only) |
+| `change-reviewer` | Reviews the complete change and its test evidence (read-only) |
+
 ## Start a project
 
 1. On GitHub, choose **Use this template → Create a new repository**, then clone your new repository. Open its root in your client. No generation step is needed to try the defaults.
@@ -13,7 +41,7 @@ One set of roles and workflows for **Codex, Claude Code and Antigravity**. Each 
 python tools/agent_config/generate.py
 ```
 
-For an existing repository, follow the [adoption guide](tools/agent_config/README.md#adopt-in-an-existing-repository) to preserve local instructions. For a different skill prefix, follow the [rename steps](tools/agent_config/README.md#change-the-skill-prefix) first.
+For an existing repository, follow the [adoption guide](tools/agent_config/README.md#adopt-in-an-existing-repository) to preserve local instructions. Projects on 1.x need a [one-time role migration](tools/agent_config/README.md#rename-the-developer-roles). For a different skill prefix, follow the [rename steps](tools/agent_config/README.md#change-the-skill-prefix) first.
 
 ## C++ formatting
 
@@ -36,16 +64,7 @@ A repository created with **Use this template** starts with a standalone copy. F
 
 > Review the latest change without editing files. Ask the independent reviewer to check the behavior, tests and compatibility. List any missing evidence.
 
-The [shared workflow](docs/agents/workflow.md) assigns each file to one writer. Builders demonstrate a failing test before implementing a feature or fix. Independent testers design trials. The primary agent runs commands that need writes and coordinates review. Publishing requires authorization.
-
-| Role | Responsibility |
-| --- | --- |
-| `domain-builder` | Logic, APIs, integrations and data |
-| `ui-builder` | Interface behavior, copy and accessibility |
-| `tdd-engineer` | Shared acceptance tests and fixtures |
-| `domain-tester` | Read-only checks of rules, data and integrations |
-| `ui-tester` | Read-only checks of user journeys and feedback |
-| `change-reviewer` | Independent read-only review of the diff and evidence |
+The [shared workflow](docs/agents/workflow.md) assigns each file to one writer. Developers demonstrate a failing test before implementing a feature or fix. Independent testers design trials. The primary agent runs commands that need writes and coordinates review. Publishing requires authorization.
 
 The four [skills](.agents/skills/) cover focused delivery, orchestration, TDD and review. For example, use `$project-deliver-feature` in Codex or `/project-deliver-feature` in Claude Code.
 

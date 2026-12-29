@@ -11,6 +11,15 @@ import generate
 import verify
 
 
+PREVIOUS_ROLES = {
+    "domain-tester": "graph-tester",
+    "ui-tester": "workspace-tester",
+    "ui-developer": "ui-builder",
+    "core-developer": "domain-builder",
+    "test-developer": "tdd-engineer",
+}
+
+
 def git(root, *args, allowed=(0,)):
     result = subprocess.run(["git", "--no-optional-locks", "-c", "core.fsmonitor=false", *args],
                             cwd=root, capture_output=True, encoding="utf-8")
@@ -69,13 +78,12 @@ def check_edits(root, changes):
     if ignored:
         raise ValueError(f"{root}: ignored release paths:\n{ignored.strip()}")
 
-    # Include the old paths so Git can report the reviewed first-release renames.
+    # Include the old paths so Git can report exact, staged role renames.
     previous = {}
     for name in names:
         path = Path(name)
-        for current, old in (("domain-tester", "graph-tester"), ("ui-tester", "workspace-tester")):
-            if path.stem == current:
-                previous[name] = path.with_stem(old).as_posix()
+        if path.stem in PREVIOUS_ROLES:
+            previous[name] = path.with_stem(PREVIOUS_ROLES[path.stem]).as_posix()
     status = git(root, "status", "--porcelain=v1", "-z", "--ignored", "--untracked-files=all",
                  "--find-renames=100%", "--", *names, *sorted(previous.values()))
     entries = iter(status.split("\0"))
