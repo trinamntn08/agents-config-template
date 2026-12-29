@@ -1,5 +1,9 @@
 # Agent configuration releases
 
+## 1.2.0
+
+- Require a dedicated branch before editing for each repository-changing task. After verification and review, commit and push the task branch, then merge it into `main` within the user's authorization.
+
 ## 1.1.0
 
 - Publish a stable GitHub Release to propose a separate update PR for each enabled project. Preview or retry one project or both in Actions. Project owners decide when to merge.
