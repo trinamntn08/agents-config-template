@@ -1,5 +1,9 @@
 # Agent configuration releases
 
+## 1.3.1
+
+- Verify automatic GitHub App distribution for SmartFlow Sandbox and SmartSmash.
+
 ## 1.3.0
 
 - Provide the SmartFlow Sandbox clang-format 16 style for new projects and projects without a root formatting file. Preserve existing `.clang-format` and `_clang-format` settings on every update.
