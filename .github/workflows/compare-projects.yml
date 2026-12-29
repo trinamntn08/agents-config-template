@@ -7,11 +7,13 @@ on:
         description: Compare the selected template revision with these projects on main
         type: choice
         required: true
-        default: both
+        default: all
         options:
-          - both
+          - all
+          - both # Legacy alias for all enabled projects
           - SmartFlow-Sandbox
           - SmartSmash
+          - SmartScene
 
 permissions:
   contents: read
@@ -20,31 +22,44 @@ jobs:
   compare:
     if: github.repository == 'trinamntn08/agents-config-template'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ (inputs.project == 'all' || inputs.project == 'both') && fromJSON('["SmartFlow-Sandbox","SmartSmash","SmartScene"]') || fromJSON(format('[{0}]', toJSON(inputs.project))) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: template
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
-      - uses: actions/checkout@v4
-        if: inputs.project != 'SmartSmash'
+      - name: Read SmartScene with a repository-scoped token
+        if: matrix.name == 'SmartScene'
+        id: scene_read
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
-          repository: trinamntn08/SmartFlow-Sandbox
-          ref: main
-          path: sandbox
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        if: inputs.project != 'SmartFlow-Sandbox'
+          app-id: ${{ vars.AGENT_BOT_APP_ID }}
+          private-key: ${{ secrets.AGENT_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: SmartScene
+          permission-contents: read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: trinamntn08/SmartSmash
+          repository: trinamntn08/${{ matrix.name }}
+          token: ${{ matrix.name == 'SmartScene' && steps.scene_read.outputs.token || github.token }}
           ref: main
-          path: smash
+          path: project
           persist-credentials: false
       - name: Compare locally with the selected release
+        env:
+          PROJECT: ${{ matrix.name }}
         run: |
-          projects=()
-          if [[ -d sandbox ]]; then projects+=(sandbox); fi
-          if [[ -d smash ]]; then projects+=(smash); fi
-          python -B template/tools/agent_config/sync.py --check "${projects[@]}"
+          if [[ "$PROJECT" == SmartScene ]]; then
+            if ! python -B template/tools/agent_config/sync.py --check project >/dev/null 2>&1; then
+              echo "::error::Private snapshot comparison failed. Run the comparison locally for details."
+              exit 1
+            fi
+          else
+            python -B template/tools/agent_config/sync.py --check project
+          fi

@@ -26,7 +26,7 @@ This repository is the source of truth for shared roles, skills and tools. Proje
 1. Change shared behavior here. Update [VERSION](tools/agent_config/VERSION) and the [changelog](CHANGELOG.md). Regenerate, test and review the diff, including the [list of files that can leave this repository](tools/agent_config/verify.py).
 2. Push the verified release branch and merge it into `main`. Tag the merged release and [preview the distribution](docs/release-distribution.md#preview-and-publish). Check each project's proposed files. Publishing the GitHub Release starts [Distribute agent release](.github/workflows/distribute-release.yml) for the [enabled projects](tools/agent_config/targets.toml).
 3. Review each pull request and its project checks separately. Merge when ready. Each project verifies its pin offline and needs no template credentials.
-4. After merging, run [Compare project snapshots](.github/workflows/compare-projects.yml) against the release tag. Select one project for a staggered rollout or both when they share the release.
+4. After merging, run [Compare project snapshots](.github/workflows/compare-projects.yml) against the release tag. Select one project for a staggered rollout or all three when they share the release.
 
 See the [GitHub App setup and recovery guide](docs/release-distribution.md) for one-time setup, retries and rollback. The [manual sync procedure](tools/agent_config/README.md#compare-and-update-projects) also works from a clean checkout of the tagged release.
 
