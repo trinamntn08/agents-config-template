@@ -1,48 +1,36 @@
 # Claude Code setup
 
-Open the repository root and start a fresh session. [CLAUDE.md](../CLAUDE.md) imports [AGENTS.md](../AGENTS.md) and adds only client-specific guidance. See [Claude memory and imports](https://code.claude.com/docs/en/memory).
+## Get started
 
-## Use the roles and skills
+- Open the repository root in a fresh session. [CLAUDE.md](../CLAUDE.md) imports [AGENTS.md](../AGENTS.md).
+- Trust the workspace and keep hooks enabled. The read-only command guard requires both.
+- Make Python 3.11+ available as `python`.
+- Keep personal overrides in `CLAUDE.local.md` or `.claude/settings.local.json`.
 
-The [six project roles](../AGENTS.md#project-roles-and-skills) live in [.claude/agents/](../.claude/agents/). Use `/agents` to inspect them, then ask Claude to delegate by name with the baseline, owned paths, acceptance criteria and applicable checks from [AGENTS.md](../AGENTS.md). They inherit the session model. See [Claude subagents](https://code.claude.com/docs/en/sub-agents).
+## Use the skills
 
-Both `/project-deliver-feature` and `/project-review-change` use `/project-tdd`. Assign a UI or core developer for each feature or bug fix and a separate read-only reviewer. Only a [very small fix](agents/workflow.md#choose-the-workflow) can skip the reviewer. If delegation is unavailable, use separate agent sessions. Use `/project-orchestrate` for shared acceptance tests and [exploratory testing](agents/workflow.md#exploratory-testing). The skills in [.claude/skills/](../.claude/skills/) are full copies of the shared workflows in [.agents/skills/](../.agents/skills/). Regenerate both from the [shared source](agents/workflow.md#maintain-this-setup). See [Claude skills](https://code.claude.com/docs/en/skills).
+- **Build a feature or fix a bug** — `/project-deliver-feature`
+- **Coordinate parallel work** — `/project-orchestrate`
+- **Write a failing test first** — `/project-tdd`
+- **Request an independent review** — `/project-review-change`
 
-## Settings and verification
+## Read-only roles
 
-[.claude/settings.json](../.claude/settings.json) lists specific Git inspection commands for roles with Bash access. The [tester and reviewer roles](agents/workflow.md#read-only-assignments) have `Read`, `Glob`, `Grep` and a guarded `Bash`. A hook in each role sends every Bash command to [review_git.py](../tools/review_git.py), which allows `git diff`, `log`, `show`, `status` and similar inspection commands and blocks the rest. The Codex roles have a full read-only shell, so they can run more commands than this. Git can still refresh its index and run converters from your local Git configuration. Supply test evidence directly. The primary agent runs any other commands. See [Claude subagent hooks](https://code.claude.com/docs/en/sub-agents).
+- Assign `domain-tester`, `ui-tester` or `change-reviewer` by name. Provide the baseline, relevant files and test results.
+- These roles can read and search files. The [Bash guard](../tools/review_git.py) allows one Git inspection command at a time.
+- The primary agent runs other commands. [File restrictions](../.claude/settings.json) apply to file tools. Shell access follows session permissions.
 
-Claude Code skips project agent hooks until you trust the workspace, and also when `disableAllHooks` is set. In both cases the session's normal permissions still apply to Bash, but the guard does not. Trust this checkout and keep hooks enabled before assigning a read-only role.
+## Verify the setup
 
-Claude's file tools exclude `.env`, PEM and key files, and files inside directories named `secrets`. Shell access uses the session permissions. [Claude file permissions](https://code.claude.com/docs/en/permissions#read-and-edit)
-
-Personal overrides belong in ignored `CLAUDE.local.md` or `.claude/settings.local.json`.
-
-Run the [setup checks](agents/workflow.md#maintain-this-setup). In a fresh Claude session, use `/memory`, `/agents` and the skill menu to verify imported guidance, six roles and four skills. Ask `change-reviewer` to run `git diff --stat` and then `git --version`. The first should run and the second should be blocked by the guard.
+- Run the [configuration checks](../README.md#check-the-configuration).
+- Use `/memory` to confirm the imported rules and `/agents` to check all [six roles](../.claude/agents/).
+- Check the skill menu for all [four skills](../.claude/skills/).
+- Ask `change-reviewer` to run `git diff --stat`, then `git --version` separately. The first should run and the second should be blocked.
+- If both run, check workspace trust and make sure `disableAllHooks` is off before assigning read-only work.
 
 ## See time and token use
 
-Before each final reply the primary agent runs `python -B tools/agent_usage.py --task`. The [task snapshot](agents/workflow.md#report-task-usage) uses [`CLAUDE_CODE_SESSION_ID`](https://code.claude.com/docs/en/env-vars) to find the latest user prompt and the subagents started for that request. Each agent has its own row with seconds and unrounded token counts. To inspect the latest request from another shell, add `--session <session-id>`.
+- **Current task** — Run `python -B tools/agent_usage.py --task` before replying.
+- **Project history** — Run `python tools/agent_usage.py`. Add `--since YYYY-MM-DD` to filter by start date.
 
-### Project history
-
-Claude Code logs each session on your computer. This report adds up the time and tokens per agent and lists the longest tasks. It needs Python 3.11+, reads only the logs of this folder and changes nothing.
-
-```text
-python tools/agent_usage.py
-python tools/agent_usage.py --since 2026-01-01
-```
-
-| Column | Meaning |
-| --- | --- |
-| Typical run | The median time per run. Waiting for you or for background work is left out |
-| Thinking | Waiting for the model |
-| Tools | Running commands, builds and tests. It can include waiting for your approval. For the main session it includes agents that it waits for, which also have their own row |
-| New input, cached input | Text sent to the model. Cached text was sent before and costs much less |
-| Output | Text written by the model, including its thinking |
-
-`--since` counts runs that started on or after the specified date in your local time zone. A main session that started earlier is left out, even if its agents are counted. The report counts copied entries from resumed sessions once and lists the five longest agent tasks. It excludes and reports pauses longer than ten minutes.
-
-Compare usage with what the agent found or finished. For [Codex usage](codex-setup.md#see-time-and-token-use), add `--codex`. The two reports are separate. Antigravity is not included. The log format is internal to Claude Code, so an update can break the report.
-
-[Adaptation source](provenance.md)
+[Shared workflow](agents/workflow.md) · [Task reports](agents/workflow.md#report-task-usage) · [Project credits](provenance.md)
