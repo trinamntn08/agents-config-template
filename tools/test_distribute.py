@@ -106,8 +106,36 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout if command == "targets" else self.output.read_text(encoding="utf-8"))
 
+    def test_release_registry_selects_individual_projects_and_all(self):
+        shutil.copyfile(Path(__file__).resolve().parents[1] / TARGETS, self.source / TARGETS)
+        publish_main(self.source)
+        git(self.source, "tag", "-f", "v1.1.0")
+        projects = [dict(repository=f"trinamntn08/{name}", name=name, branch="main")
+                    for name in ("SmartFlow-Sandbox", "SmartSmash", "SmartScene")]
+        for project in projects:
+            with self.subTest(name=project["name"]):
+                self.assertEqual(self.cli("targets", project=project["name"]), {"include": [project]})
+        for alias in ("all", "both"):
+            with self.subTest(alias=alias):
+                self.assertCountEqual(self.cli("targets", project=alias)["include"], projects)
+
+    def test_prepare_requires_a_single_named_project(self):
+        for alias in ("all", "both"):
+            with self.subTest(alias=alias):
+                self.cli("prepare", project=alias, error="one named project")
+                self.assertFalse(self.output.exists())
+
+    def test_collective_selectors_are_reserved_repository_names(self):
+        for name in ("All", "Both"):
+            with self.subTest(name=name):
+                registry = MATRIX.replace("SmartFlow-Sandbox", name)
+                (self.source / TARGETS).write_bytes(registry.encode())
+                publish_main(self.source)
+                git(self.source, "tag", "-f", "v1.1.0")
+                self.cli("targets", error="Invalid or duplicate target")
+
     def test_select_only_enabled_targets(self):
-        for project in ("both", "SmartSmash"):
+        for project in ("all", "both", "SmartSmash"):
             self.assertEqual(self.cli("targets", project=project), {"include": [PROJECT]})
         self.cli("targets", project="SmartFlow-Sandbox", error="enabled")
 

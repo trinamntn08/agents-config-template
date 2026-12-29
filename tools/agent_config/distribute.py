@@ -18,6 +18,7 @@ import verify
 
 ROOT = verify.ROOT
 REGISTRY = "tools/agent_config/targets.toml"
+ALL_PROJECTS = {"all", "both"}  # Older workflows use "both" for every enabled project.
 STABLE = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 
 
@@ -57,11 +58,11 @@ def targets(registry, project):
         if not isinstance(repo, str) or not re.fullmatch(r"trinamntn08/[a-zA-Z0-9][a-zA-Z0-9_.-]*", repo):
             raise ValueError("Invalid target repository")
         name = repo.split("/")[1]
-        if (repo.lower() in seen | {verify.SOURCE.lower()} or name.lower() == "both"
+        if (repo.lower() in seen | {verify.SOURCE.lower()} or name.lower() in ALL_PROJECTS
                 or item["branch"] != "main" or not isinstance(item["enabled"], bool)):
             raise ValueError(f"Invalid or duplicate target: {repo}")
         seen.add(repo.lower())
-        if item["enabled"] and project in ("both", name):
+        if item["enabled"] and (project in ALL_PROJECTS or project == name):
             selected.append(dict(repository=repo, name=name, branch="main"))
     if not selected:
         raise ValueError("No matching enabled project")
@@ -150,7 +151,7 @@ def main():
         if args.command == "targets":
             print(json.dumps({"include": selected}))
             return 0
-        if args.project == "both":
+        if args.project in ALL_PROJECTS:
             raise ValueError("Prepare one named project at a time")
         target = args.target.resolve()
         output = args.output.resolve()
