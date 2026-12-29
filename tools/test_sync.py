@@ -100,6 +100,21 @@ class SyncTests(unittest.TestCase):
         self.sync("--check", self.first, self.second)
         self.assertFalse(self.sync("--apply", self.first, self.second).strip())
 
+    def test_sync_pins_clang_format_default_but_keeps_project_styles(self):
+        local = b"BasedOnStyle: Google\r\n"
+        (self.second / ".clang-format").write_bytes(local)
+        self.assertIn(str(self.first / ".clang-format"), self.sync("--dry-run", self.first, self.second))
+        self.assertFalse((self.first / ".clang-format").exists())
+        self.sync("--apply", self.first, self.second)
+        default = self.first / CONFIG / "files/.clang-format.in"
+        self.assertEqual((self.first / ".clang-format").read_bytes(), default.read_bytes())
+        self.assertEqual((self.second / ".clang-format").read_bytes(), local)
+        self.sync("--check", self.first, self.second)
+        for root in (self.first, self.second):
+            self.cli(root / CONFIG / "verify.py")
+        default.write_bytes(local)
+        self.cli(self.first / CONFIG / "verify.py", success=False)
+
     def test_upgrade_and_rollback(self):
         self.sync("--apply", self.first)
         original = contents(self.first)

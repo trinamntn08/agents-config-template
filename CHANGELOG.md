@@ -1,5 +1,10 @@
 # Agent configuration releases
 
+## 1.3.0
+
+- Provide the SmartFlow Sandbox clang-format 16 style for new projects and projects without a root formatting file. Preserve existing `.clang-format` and `_clang-format` settings on every update.
+- Ask all three clients to check changed C++ lines before review. Sync leaves source files untouched.
+
 ## 1.2.0
 
 - Require a dedicated branch before editing for each repository-changing task. After verification and review, commit and push the task branch, then merge it into `main` within the user's authorization.

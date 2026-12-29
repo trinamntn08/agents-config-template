@@ -119,6 +119,14 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(result.exception.code, 0 if success else 1, err.getvalue())
         return out.getvalue().strip() if success else err.getvalue()
 
+    def test_publish_new_format_default_after_sync(self):
+        style = "BasedOnStyle: LLVM\n"
+        (self.target / ".clang-format").write_bytes(style.encode())
+        self.plan["files"].insert(0, ".clang-format")
+        self.assertEqual(self.cli(), URL)
+        tree = self.posts[0][1]["tree"]
+        self.assertEqual((tree[0]["path"], tree[0]["content"]), (".clang-format", style))
+
     def test_create_and_retry(self):
         self.assertEqual(self.cli(), URL)
         self.assertEqual([path for path, _ in self.posts], ["git/trees", "git/commits", "git/refs", "pulls"])
