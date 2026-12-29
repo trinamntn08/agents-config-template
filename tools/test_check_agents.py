@@ -135,13 +135,13 @@ class AgentChecks(unittest.TestCase):
             self.assertIn("missing instruction path: missing.py", errors.getvalue())
 
     def test_missing_role(self):
-        (self.root / ".codex/agents/tdd-engineer.toml").unlink()
-        with self.assertRaisesRegex(ValueError, "Codex.*tdd-engineer"):
+        (self.root / ".codex/agents/test-developer.toml").unlink()
+        with self.assertRaisesRegex(ValueError, "Codex.*test-developer"):
             check_agents.check_roles()
 
     def test_swapped_role_destinations(self):
-        self.swap_destinations("ui-builder.toml", "domain-builder.toml")
-        with self.assertRaisesRegex(ValueError, "AGENTS.md.*builder"):
+        self.swap_destinations("ui-developer.toml", "core-developer.toml")
+        with self.assertRaisesRegex(ValueError, "AGENTS.md.*developer"):
             check_agents.check_roles()
 
     def test_swapped_skill_destinations(self):
@@ -192,9 +192,9 @@ class AgentChecks(unittest.TestCase):
             check_agents.check_skills()
 
     def test_instructions_differ(self):
-        with (self.root / ".claude/agents/ui-builder.md").open("a", encoding="utf-8") as file:
+        with (self.root / ".claude/agents/ui-developer.md").open("a", encoding="utf-8") as file:
             file.write("\nLocal instruction drift.\n")
-        with self.assertRaisesRegex(ValueError, "ui-builder.md.*instructions"):
+        with self.assertRaisesRegex(ValueError, "ui-developer.md.*instructions"):
             check_agents.check_roles()
 
     def test_codex_permissions_override(self):
@@ -204,10 +204,10 @@ class AgentChecks(unittest.TestCase):
             check_agents.check_roles()
 
     def test_codex_wrong_instruction_type(self):
-        path = self.root / ".codex/agents/ui-builder.toml"
+        path = self.root / ".codex/agents/ui-developer.toml"
         header = path.read_text(encoding="utf-8").split("developer_instructions =")[0]
         path.write_text(header + "developer_instructions = 7\n", encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "ui-builder.toml.*developer_instructions"):
+        with self.assertRaisesRegex(ValueError, "ui-developer.toml.*developer_instructions"):
             check_agents.check_roles()
 
     def test_codex_readers_are_separate(self):
@@ -228,11 +228,11 @@ class AgentChecks(unittest.TestCase):
     def test_nested_alias(self):
         for folder in (Path(".codex/agents"), *check_agents.CLIENTS.values()):
             with self.subTest(folder=folder):
-                source = next((self.root / folder).glob("ui-builder.*"))
+                source = next((self.root / folder).glob("ui-developer.*"))
                 alias = source.parent / "other" / source.name
                 alias.parent.mkdir()
                 shutil.copyfile(source, alias)
-                with self.assertRaisesRegex(ValueError, "other/ui-builder"):
+                with self.assertRaisesRegex(ValueError, "other/ui-developer"):
                     check_agents.check_roles()
                 alias.unlink()
 

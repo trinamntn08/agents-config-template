@@ -12,10 +12,10 @@ Codex, Claude Code and Antigravity share these rules. See the [Codex](docs/codex
 
 | Area | Responsibility | Owner |
 | --- | --- | --- |
-| Interface code and its tests | User journeys, layout, copy and accessibility | `ui-builder` |
-| Application logic and its tests | Data, integrations, persistence and error handling | `domain-builder` |
-| Shared acceptance cases | Cross-module tests and fixtures when explicitly assigned | `tdd-engineer` |
-| [Agent tools](tools/), [workflows](.github/workflows/) and [documentation](docs/) | Setup, checks and integration | Primary agent, with an assigned builder for tool behavior |
+| Interface code and its tests | User journeys, layout, copy and accessibility | `ui-developer` |
+| Application logic and its tests | Data, integrations, persistence and error handling | `core-developer` |
+| Shared acceptance cases | Cross-module tests and fixtures when explicitly assigned | `test-developer` |
+| [Agent tools](tools/), [workflows](.github/workflows/) and [documentation](docs/) | Setup, checks and integration | Primary agent, with an assigned core developer for tool behavior |
 
 Coordinate shared contracts, dependencies and build changes before splitting work. Give each file one writer. Add concrete ownership paths here as the project grows.
 
@@ -41,7 +41,7 @@ For documentation, verify links, examples and commands. The checker skips untrac
 ## Project roles and skills
 
 <!-- shared-agents:start -->
-[Choose the workflow](docs/agents/workflow.md#choose-the-workflow) by impact. For a standalone documentation edit that preserves meaning, such as a README typo, the primary agent works alone. Run the applicable checks and follow the Git rules. UI copy still belongs to `ui-builder`.
+[Choose the workflow](docs/agents/workflow.md#choose-the-workflow) by impact. For a standalone documentation edit that preserves meaning, such as a README typo, the primary agent works alone. Run the applicable checks and follow the Git rules. UI copy still belongs to `ui-developer`.
 
 Before editing for any task that changes the repository, the primary agent creates and switches to a dedicated task branch. Continue on that branch when resuming the same task. After completing the applicable verification and review, commit and push the task branch. Publish task changes to `main` only by merging the pushed task branch, following the [project Git rules](#git-and-scope) and the user's authorization.
 
@@ -49,15 +49,15 @@ At the end of every task, including read-only work, the primary agent runs `pyth
 
 | Role | Assign | Codex | Antigravity | Claude Code |
 | --- | --- | --- | --- | --- |
-| `ui-builder` | All UI work, including copy, accessibility and interaction fixes | [.toml](.codex/agents/ui-builder.toml) | [.md](.agents/plugins/project/agents/ui-builder.md) | [.md](.claude/agents/ui-builder.md) |
-| `domain-builder` | Domain logic, APIs, integrations and data storage | [.toml](.codex/agents/domain-builder.toml) | [.md](.agents/plugins/project/agents/domain-builder.md) | [.md](.claude/agents/domain-builder.md) |
-| `tdd-engineer` | Shared acceptance tests, reproductions and fixtures | [.toml](.codex/agents/tdd-engineer.toml) | [.md](.agents/plugins/project/agents/tdd-engineer.md) | [.md](.claude/agents/tdd-engineer.md) |
+| `ui-developer` | All UI work, including copy, accessibility and interaction fixes | [.toml](.codex/agents/ui-developer.toml) | [.md](.agents/plugins/project/agents/ui-developer.md) | [.md](.claude/agents/ui-developer.md) |
+| `core-developer` | Domain logic, APIs, integrations and data storage | [.toml](.codex/agents/core-developer.toml) | [.md](.agents/plugins/project/agents/core-developer.md) | [.md](.claude/agents/core-developer.md) |
+| `test-developer` | Shared acceptance tests, reproductions and fixtures | [.toml](.codex/agents/test-developer.toml) | [.md](.agents/plugins/project/agents/test-developer.md) | [.md](.claude/agents/test-developer.md) |
 | `domain-tester` | Read-only checks of business rules, data integrity and integrations | [.toml](.codex/read-only/domain-tester.toml) | [.md](.agents/plugins/project/agents/domain-tester.md) | [.md](.claude/agents/domain-tester.md) |
 | `ui-tester` | Read-only checks of interactions, feedback and accessibility | [.toml](.codex/read-only/ui-tester.toml) | [.md](.agents/plugins/project/agents/ui-tester.md) | [.md](.claude/agents/ui-tester.md) |
 | `change-reviewer` | Read-only review of an assigned diff and its evidence | [.toml](.codex/read-only/change-reviewer.toml) | [.md](.agents/plugins/project/agents/change-reviewer.md) | [.md](.claude/agents/change-reviewer.md) |
 
 - For C++ sources and headers, [check changed lines with clang-format](tools/agent_config/README.md#format-c-code) before review. Follow the project's style and version. Keep unrelated lines, generated files and third-party code untouched.
-- For every feature or bug fix, assign a builder to follow [TDD](.agents/skills/project-tdd/SKILL.md) and demonstrate the expected test failure before implementation. Require independent [review](.agents/skills/project-review-change/SKILL.md) of the final diff and test results before publication, except for a [very small fix](docs/agents/workflow.md#choose-the-workflow). Do not count a contributor's own check as a review.
+- For every feature or bug fix, assign a UI or core developer to follow [TDD](.agents/skills/project-tdd/SKILL.md) and demonstrate the expected test failure before implementation. Require independent [review](.agents/skills/project-review-change/SKILL.md) of the final diff and test results before publication, except for a [very small fix](docs/agents/workflow.md#choose-the-workflow). Do not count a contributor's own check as a review.
 - Use [delivery](.agents/skills/project-deliver-feature/SKILL.md) for focused work and [orchestration](.agents/skills/project-orchestrate/SKILL.md) for risky or dependent work, testing campaigns and handoffs. Follow the [repository map](#repository-map) for ownership and the [project instructions](docs/agents/project.md) for checks. Only the primary agent delegates, integrates, runs final validation and performs Git writes.
 - Launch testers and reviewers with [read-only access](docs/agents/workflow.md#read-only-assignments). In Codex use `python -B tools/run_read_only.py --usage <role> "<assignment>"` in a separate session. Never substitute a writable agent. The primary agent runs trials requiring writes or UI control.
 - Follow the [shared configuration procedure](docs/agents/workflow.md#maintain-this-setup). In projects with a release lock, run `python -B tools/agent_config/verify.py` and make shared changes in the private template. Keep role names, descriptions and instructions identical. Leave model selection to the client.

@@ -18,7 +18,7 @@
 
 ## TDD evidence for each feature or fix
 
-| Behavior and test | Builder agent or session | Red command and expected failure observed | Green command and result after refactoring |
+| Behavior and test | Developer agent or session | Red command and expected failure observed | Green command and result after refactoring |
 | --- | --- | --- | --- |
 | [acceptance criterion and test name] | [identifier] | [before implementation] | [same test after implementation] |
 

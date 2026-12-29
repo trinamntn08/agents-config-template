@@ -108,10 +108,10 @@ class GeneratorTests(unittest.TestCase):
         self.assertIn(str(alternate), self.generate(self.first, self.second, success=False))
         self.assertFalse((self.first / ".codex").exists())
 
-    def test_only_builders_and_test_authors_can_edit_or_run_commands(self):
+    def test_developer_roles_and_tool_permissions(self):
         self.generate()
         readers = {"domain-tester", "ui-tester", "change-reviewer"}
-        writers = {"ui-builder", "domain-builder", "tdd-engineer"}
+        writers = {"ui-developer", "core-developer", "test-developer"}
         for directory, roles in (("agents", writers), ("read-only", readers)):
             folder = self.first / ".codex" / directory
             self.assertEqual({path.stem for path in folder.glob("*.toml")}, roles)
@@ -127,8 +127,13 @@ class GeneratorTests(unittest.TestCase):
                                                        "send_message"])
                     self.assertIs(plugin["excludeDefaultComponents"], True)
                 else:
-                    self.assertTrue({"Edit", "Write", "Bash"} <= set(claude["tools"].split(", ")))
-                    self.assertTrue({"edit_file", "write_file", "run_command"} <= set(plugin["tools"]))
+                    claude_tools = {"Read", "Edit", "Write", "Bash", "Glob", "Grep"}
+                    plugin_tools = {"read_file", "edit_file", "write_file", "run_command"}
+                    if role != "test-developer":
+                        claude_tools.update({"WebFetch", "WebSearch"})
+                        plugin_tools.update({"manage_task", "search_web"})
+                    self.assertEqual(set(claude["tools"].split(", ")), claude_tools)
+                    self.assertEqual(set(plugin["tools"]), plugin_tools)
 
     def test_unexpected_roles_block_both_projects_without_deleting_local_files(self):
         self.generate(self.first, self.second)
@@ -190,10 +195,10 @@ class GeneratorTests(unittest.TestCase):
                  r'instructions = "Path C:\\flow\n\"\"\"\nmodel = \"other\""' + "\n")
         source.write_bytes(source.read_bytes().replace(self.role.encode(), prose.encode()))
         self.generate()
-        codex = tomllib.loads((self.first / ".codex/agents/ui-builder.toml").read_text())
+        codex = tomllib.loads((self.first / ".codex/agents/ui-developer.toml").read_text())
         self.assertEqual(set(codex), {"name", "description", "developer_instructions"})
         self.assertEqual(codex["developer_instructions"].strip(), 'Path C:\\flow\n"""\nmodel = "other"')
-        header, body = check_agents.read_frontmatter(self.first / ".claude/agents/ui-builder.md")
+        header, body = check_agents.read_frontmatter(self.first / ".claude/agents/ui-developer.md")
         self.assertEqual(header["description"], 'Review "quotes"\ntools: Bash')
         self.assertEqual(body, codex["developer_instructions"].strip())
 
@@ -216,12 +221,12 @@ class GeneratorTests(unittest.TestCase):
         self.generate()
         config = self.first / ".codex/config.toml"
         for name, missing in (("skills/tdd.md", "tdd.md"), ("files/CLAUDE.md.in", "CLAUDE.md.in"),
-                              ("roles.toml", "ui-builder")):
+                              ("roles.toml", "ui-developer")):
             with self.subTest(name=name):
                 path = self.script.parent / name
                 original = path.read_bytes()
                 if name == "roles.toml":
-                    path.write_bytes(original.replace(("[ui-builder]\n" + self.role).encode(), b""))
+                    path.write_bytes(original.replace(("[ui-developer]\n" + self.role).encode(), b""))
                 else:
                     path.unlink()
                 try:

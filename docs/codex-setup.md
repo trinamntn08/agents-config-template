@@ -1,6 +1,6 @@
 # Codex / GPT setup
 
-Open the repository root in a fresh session after updating. [AGENTS.md](../AGENTS.md) supplies shared rules. The [project config](../.codex/config.toml) caps spawned threads at three, excluding the primary agent. The three roles in [.codex/agents/](../.codex/agents/) inherit the active session's permissions. They are `ui-builder`, `domain-builder` and `tdd-engineer`.
+Open the repository root in a fresh session after updating. [AGENTS.md](../AGENTS.md) supplies shared rules. The [project config](../.codex/config.toml) caps spawned threads at three, excluding the primary agent. The three roles in [.codex/agents/](../.codex/agents/) inherit the active session's permissions. They are `ui-developer`, `core-developer` and `test-developer`.
 
 ## Read-only roles
 
@@ -24,7 +24,7 @@ With `--usage`, the launcher reads [CLI events](https://developers.openai.com/co
 
 ## Shared skills
 
-The [shared skills](../.agents/skills/) include `$project-deliver-feature`, `$project-review-change`, `$project-tdd` and `$project-orchestrate`. For example, “Use `$project-deliver-feature` for the form validation fix. Have `ui-builder` reproduce the bug with a failing test, fix it and verify the form with the keyboard. Use the read-only launcher for independent review.”
+The [shared skills](../.agents/skills/) include `$project-deliver-feature`, `$project-review-change`, `$project-tdd` and `$project-orchestrate`. For example, “Use `$project-deliver-feature` for the form validation fix. Have `ui-developer` reproduce the bug with a failing test, fix it and verify the form with the keyboard. Use the read-only launcher for independent review.”
 
 ## See time and token use
 

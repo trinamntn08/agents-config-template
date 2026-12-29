@@ -140,7 +140,7 @@ class ReadOnlyLaunch(unittest.TestCase):
         self.assertNotIn("workspace-write", args[0])
 
     def test_bad_arguments(self):
-        for args in (["domain-builder", "Write"], ["../other", "Check"],
+        for args in (["core-developer", "Write"], ["../other", "Check"],
                      ["domain-tester"], ["domain-tester", "   "], ["domain-tester", "test", "--add-dir", "."]):
             with self.subTest(args=args), patch("sys.stdin", io.TextIOWrapper(io.BytesIO())):
                 with self.assertRaises(SystemExit) as result:
