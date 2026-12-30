@@ -43,9 +43,13 @@ Use Git and Python 3.11+ at the project root. Changes to ordinary local guidance
 python tools/agent_config/generate.py
 python tools/agent_config/generate.py --check
 python tools/check_agents.py
-python -B -m unittest discover -s tools -p 'test_*.py'
 git diff --check
+python -B -m unittest discover -s tools
 ```
+
+### Choose the tests
+
+Always run the commands before the test suite. Together they take about a second. The suite starts many Git and Python processes. It takes under a minute on Linux and many minutes on Windows. While iterating, run only the modules for the files you changed. Add a pattern to the last command, for example `-p test_check_agents.py`. Usage reports also have `test_codex_usage.py`. Changed template text affects `test_check_agents.py` and `test_generate_agents.py`. Run the whole suite once before committing a change to tools, templates or tests.
 
 In every project with a lock, also run the following command locally and in CI.
 
@@ -61,7 +65,7 @@ In a pinned project, add these steps to a checkout job with Git and Python 3.11+
 - name: Check client settings and project rules
   run: python -B tools/check_agents.py
 - name: Run installed tests
-  run: python -B -m unittest discover -s tools -p 'test_*.py'
+  run: python -B -m unittest discover -s tools
 ```
 
 The [verifier](verify.py) checks the pinned tools and generated output without fetching anything. It catches accidental edits. A maintainer can confirm the snapshot against the actual template revision using the [release comparison](#compare-and-update-projects). Keep access tokens out of project CI.
@@ -96,43 +100,60 @@ Keep only placeholders in `.env.example`. For an intentionally versioned file su
 
 ## Adopt in an existing repository
 
-Work on a clean branch and review any existing setup before the first sync. A release can replace files at managed paths. Keep valuable local behavior in the project instructions.
+Work on a clean branch and review any existing setup before the first sync. Initial sync refuses conflicting files at managed paths. Move local behavior into project-owned instructions first. Keep local skills under distinct names.
 
 1. Prepare the root instructions with one shared marker pair. Keep the project map, checks and Git policy. Set up the [profile](../../docs/agents/project.toml), [Git exclusions](#protect-local-files), [role instructions](../../docs/agents/project.md), client setup guides and local permissions. Copy the template's `docs/provenance.md` and `docs/notices/smartsmash.txt` together. Adapt the setup links to your README.
 2. Keep the plugin manifest under the project slug. Match the profile's checks and Git anchors to the headings in AGENTS.md. Merge the agent checks into the project's CI while preserving its build jobs.
-3. For an older installation, inspect the restricted profiles for `graph-tester` and `workspace-tester`. Use `git mv` to rename them to `domain-tester` and `ui-tester` respectively in `.codex/read-only/`, `.claude/agents/` and the project's Antigravity plugin agents directory. Leave the six staged renames unmodified until sync. Rename the corresponding headings and command examples in the local guides. Never leave a second profile in a writable location.
-4. If the project has 1.x developer profiles, [rename them](#rename-the-developer-roles) before sync. From the private template, [preview and apply the release](#compare-and-update-projects). Validate the resulting project, review the complete diff including new files and confirm that local rules survived.
+3. Keep the lock and shared tools out of the initial setup. Sync creates them together. Commit the prepared files and [preview the release](#compare-and-update-projects). Resolve collisions in a separate change before applying it. Stage the generated files, run the checks and review the complete diff. For pinned installations, follow the upgrade procedure below.
 
-## Rename the developer roles
+## Upgrade from 2.x
 
-Projects upgrading from 1.x need one manual update. The generator rejects obsolete profiles and automated releases cannot rename project-owned headings. New projects can skip this step.
+Use a separate clean branch of the adopting project. Keep its existing release pinned until ready. The 3.x template changes role and skill names, so normal distribution cannot perform this upgrade. For 1.x projects, first use a clean checkout of commit `67a3080` and follow its [2.0.0 developer renames](https://github.com/trinamntn08/agents-config-template/blob/67a3080d921906adf85046abc18806131eeb0768/tools/agent_config/README.md#rename-the-developer-roles). Commit and verify that intermediate upgrade before continuing.
 
-1. Start on a clean project branch. For a pinned project, run `python -B tools/agent_config/verify.py` before making changes. Review the old profiles and confirm the new paths are free.
-2. From the **project root**, stage the nine renames. This Git Bash example uses the default plugin slug. Replace `project` with the slug from `docs/agents/project.toml` if needed.
+1. In the project, verify the existing pin with `python -B tools/agent_config/verify.py`. Check [Git protection](#protect-local-files) and resolve missing exclusions before upgrading. Record the starting commit.
+2. From the clean, committed 3.x template run `python -B tools/agent_config/sync.py --dry-run ../project`. Inspect the proposed retirements. Preserve any custom files that conflict with new names in a separate change. Do not edit the installed snapshot.
+3. In the project, use `git rm -- <reviewed-paths>` only for the listed obsolete files. For the standard 2.0.0 snapshot this covers 18 client profiles, six rendered skills and three skill templates. Keep the existing orchestrate skill. Leave the retirements staged and all other files clean.
+4. From the template, repeat the preview and inspect the pending outputs. Run `python -B tools/agent_config/sync.py --apply --migrate-v2 ../project`. Sync does not remove files or rewrite project-owned headings.
+5. Update the project's own instructions, setup guides, examples, plugin description and saved prompts using the table. Preserve local settings and keep the existing slug. Merge relevant guidance under the three role headings in [project.md](../../docs/agents/project.md).
 
-```sh
-for dir in .codex/agents .claude/agents .agents/plugins/project/agents; do
-  ext=md
-  if [ "$dir" = .codex/agents ]; then ext=toml; fi
-  git mv "$dir/ui-builder.$ext" "$dir/ui-developer.$ext"
-  git mv "$dir/domain-builder.$ext" "$dir/core-developer.$ext"
-  git mv "$dir/tdd-engineer.$ext" "$dir/test-developer.$ext"
-done
-```
+| Old names | New name |
+| --- | --- |
+| ui-developer, core-developer, test-developer | developer |
+| domain-tester, ui-tester | tester |
+| change-reviewer | reviewer |
+| deliver-feature, tdd | implement |
+| review-change | review |
+| orchestrate | orchestrate |
 
-3. Keep the staged profiles unmodified and uncommitted. From a clean checkout of the **new template release**, [preview, apply and check the update](#compare-and-update-projects). Sync regenerates the profiles and the shared section of AGENTS.md.
-4. In the project, apply the same three renames to the headings in `docs/agents/project.md`, the local sections of AGENTS.md, setup guides and saved prompts. Keep the three read-only roles unchanged. Stage the complete update, [run the checks](#update-a-checkout) and review the diff before committing. Restart the clients to load the new names.
+Use the new test skill for exploratory trials. On Codex, invoke tester and reviewer through the read-only launcher. Remove obsolete command examples and never keep writable aliases for restricted roles.
 
-Merge the migration as one change. Future releases can use automated distribution again. To roll back across the rename, revert the entire migration together.
+6. Stage and review the entire upgrade. Run the [project checks](#update-a-checkout), including offline verification. From the template run `python -B tools/agent_config/sync.py --check ../project`. A second preview should show no differences. Restart clients and check discovery and restrictions before publishing.
+7. Keep the upgrade in one commit. To roll back, revert that commit as a unit and verify the restored release. If interrupted before committing, inspect the diff and recover the original snapshot on the isolated branch before retrying. Never discard unrelated edits.
+
+## Recover a preview installation
+
+PR 6 at commit `851ad4e` used a four-field 3.0.0 lock. It cannot prove which output paths belonged to that installation. Sync stops before writing. Do not copy or hand-edit a lock.
+
+1. Keep the existing branch and record the preview commit and local edits. From a separate checkout of the original template revision, run the old sync with `--check` against the project. Investigate any drift before continuing.
+2. On a clean project branch, revert the isolated preview installation as a unit. If the preview was mixed with other work, start from the last verified pre-preview commit in a separate checkout and preserve project-owned changes separately.
+3. For a restored 2.x lock follow [Upgrade from 2.x](#upgrade-from-2x). For a new installation follow [Adopt in an existing repository](#adopt-in-an-existing-repository). Reconcile project-owned changes, verify the release and compare with the saved branch before merging.
 
 ## Change the skill prefix
+
+For **pinned projects**, use the clean template checkout at the installed revision. Verify the project first and work on a dedicated branch.
+
+1. Confirm the new destinations are free. Change the profile slug and move only the project-owned plugin manifest to the new directory, updating its name.
+2. Run [sync preview](#compare-and-update-projects). Inspect and stage removal of just the old generated skill and plugin files it names. Leave local files intact. Do not commit yet.
+3. Preview again, then apply. Sync creates the new files and records their exact paths. Reconcile any collision separately. Update project links and examples, run offline verification and sync with `--check`, and commit the rename together.
+
+For **unpinned projects**, follow the procedure below.
 
 Keep the existing slug unless you deliberately want to rename the commands. For a fresh project using the default slug, first confirm that the new paths are free. The example uses Git Bash.
 
 ```sh
 git mv .agents/plugins/project .agents/plugins/inventory
 for client in .agents .claude; do
-  for skill in deliver-feature orchestrate review-change tdd; do
+  for skill in implement orchestrate review test; do
     git mv "$client/skills/project-$skill" "$client/skills/inventory-$skill"
   done
 done
@@ -150,7 +171,9 @@ python -B tools/agent_config/sync.py --apply ../SmartFlow-Sandbox ../SmartSmash
 python -B tools/agent_config/sync.py --check ../SmartFlow-Sandbox ../SmartSmash
 ```
 
-Preview lists proposed changes. Apply updates the managed tools, rendered clients, common instructions and lock. Check reports differences without writing. Review, test and commit each project's update separately. The lock records the source, version, full commit and SHA-256 digest. The template's distribution script stays in the private repository.
+Preview lists proposed changes. An update needs a valid release lock and its matching installed snapshot. Copying a lock into a new project cannot authorize overwriting local files. If verification fails, reconcile the original installation before updating. For a [2.x upgrade](#upgrade-from-2x), use the explicit migration procedure.
+
+Apply updates the managed tools, rendered clients, common instructions and lock. Check reports differences without writing. Review, test and commit each project's update separately. The lock records the source, version, full commit and SHA-256 digest. It also lists the files behind that digest and the paths generated from them. The digest covers both lists. Each project records its actual generated paths. Changing the skill prefix cannot transfer ownership of existing files to the template. A later release can therefore manage a different set and still check the installation. It refuses to replace a different file at a path it adds. Sync never deletes files. When a release retires paths, preview lists them. Review and remove them without committing, then apply so that one commit holds the whole update. The template's distribution script stays in the private repository.
 
 Generation and sync replace files individually. Sync writes the lock last. After an interruption, inspect the reported projects and preview the same release again. Retry the incomplete and pending projects. If sync reports a local edit, reconcile it manually before retrying. Completed files can remain in place. Check each resulting project with the [local and CI checks](#update-a-checkout).
 

@@ -1,5 +1,18 @@
 # Agent configuration releases
 
+## 3.0.0 (unreleased)
+
+- Let the primary agent implement routine changes directly. Delegate to a developer when useful, a tester for unresolved behavior and a reviewer for consequential changes.
+- Replace six specialist profiles with three roles. Use implement, test, review and orchestrate with on-demand references. Implementation includes test-first development.
+- Keep routine solo replies brief and preserve detailed usage reports for benchmarks and requests.
+- [Migrate pinned 2.x projects](tools/agent_config/README.md#upgrade-from-2x) explicitly. Preserve local instructions and settings.
+- Reread a solo change against its acceptance criteria and report that it had no independent review. Require review above five files or 200 changed lines, generated files excluded.
+- Use the task record as the one brief for testers and reviewers. Limit repeat review to the earlier findings and the correction. Escalate unresolved decisions after two rounds and keep mandatory review in force.
+- Keep work on a dedicated task branch. Report usage only for multi-agent work, benchmarks or on request.
+- Refuse Git arguments that name a path denied by a `Read` rule in read-only Claude roles.
+- Find the Claude session log when a session started outside the project root. Accept short Windows names for the target registry.
+- List the pinned files and project-specific generated paths in the release lock, both covered by its digest. Later 3.x releases can add shared paths without replacing a project file there. They list retired paths for manual removal before applying. Four-field 3.0.0 preview locks require [manual recovery](tools/agent_config/README.md#recover-a-preview-installation).
+
 ## 2.0.0
 
 - Check Git exclusions during installation. Already tracked sensitive paths fail immediately. Existing pinned profiles have this release to add missing ignore rules. See [migration guidance](tools/agent_config/README.md#protect-local-files).
@@ -8,7 +21,7 @@
 - Require a reviewer answer and a CLI supporting `--web-search disabled`. Add an offline installation test and a synthetic task report benchmark.
 
 - Rename `ui-builder` to `ui-developer`, `domain-builder` to `core-developer` and `tdd-engineer` to `test-developer` across all three clients. Responsibilities, tool permissions and read-only roles stay the same.
-- Existing projects need a [one-time manual migration](tools/agent_config/README.md#rename-the-developer-roles) before automated updates can resume.
+- Existing projects need a [one-time manual migration](tools/agent_config/README.md#upgrade-from-2x) before automated updates can resume.
 
 ## 1.4.0
 

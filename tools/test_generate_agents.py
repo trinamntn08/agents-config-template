@@ -17,7 +17,8 @@ import check_agents
 
 class GeneratorTests(unittest.TestCase):
     def setUp(self):
-        base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # The tools report resolved paths. A temporary folder can have a short Windows name.
+        base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.first, self.second = base / "first", base / "second"
         source = self.first / "tools/agent_config"
         shutil.copytree(Path(__file__).parent / "agent_config", source,
@@ -26,12 +27,12 @@ class GeneratorTests(unittest.TestCase):
             shutil.copyfile(script, source.parent / script.name)
         self.script = source / "generate.py"
         self.role = ('description = "Review {{project}}"\n'
-                     'instructions = "Read {{slug}}-tdd and check #{{checks}}."\n')
-        roles = "".join(f"[{name}]\n" + self.role for name in sorted(check_agents.ROLES))
+                     'instructions = "Read {{slug}}-implement and check #{{checks}}."\n')
+        roles = "".join(f"[{name}]\n" + self.role for name in ("developer", "tester", "reviewer"))
         (source / "roles.toml").write_bytes(roles.encode())
         (source / "roles.md").write_text("Roles in {{project}}\n", encoding="utf-8")
-        (source / "skills/tdd.md").write_text(
-            '---\nname: "{{slug}}-tdd"\ndescription: "Test {{project}}"\n---\n\nSee #{{git}}.\n',
+        (source / "skills/implement.md").write_text(
+            '---\nname: "{{slug}}-implement"\ndescription: "Test {{project}}"\n---\n\nSee #{{git}}.\n',
             encoding="utf-8")
         (source / "files/.codex/config.toml.in").write_text("cap = 3\n", encoding="utf-8")
         for root in (self.first, self.second):
@@ -50,6 +51,7 @@ class GeneratorTests(unittest.TestCase):
                                 capture_output=True, text=True, encoding="utf-8")
         log = result.stdout + result.stderr
         self.assertEqual(result.returncode == 0, success, log)
+        self.assertNotIn("Traceback", log)  # A crash is not a refusal.
         return log
 
     def test_two_projects_from_one_source(self):
@@ -67,15 +69,15 @@ class GeneratorTests(unittest.TestCase):
             self.assertFalse((root / "CLAUDE.md.in").exists())
             self.assertTrue((root / "tools/run_read_only.py").is_file())
             self.assertTrue((root / "tools/test_run_read_only.py").is_file())
-            codex = tomllib.loads((root / ".codex/read-only/change-reviewer.toml").read_text())
-            self.assertEqual(codex["developer_instructions"].strip(), f"Read {name}-tdd and check #run-checks.")
+            codex = tomllib.loads((root / ".codex/read-only/reviewer.toml").read_text())
+            self.assertEqual(codex["developer_instructions"].strip(), f"Read {name}-implement and check #run-checks.")
             for folder in (".claude", f".agents/plugins/{name}"):
-                meta, body = check_agents.read_frontmatter(root / folder / "agents/change-reviewer.md")
+                meta, body = check_agents.read_frontmatter(root / folder / "agents/reviewer.md")
                 self.assertEqual(meta["description"], f"Review {name.title()}")
                 self.assertEqual(body, codex["developer_instructions"].strip())
-            skill = f"skills/{name}-tdd/SKILL.md"
+            skill = f"skills/{name}-implement/SKILL.md"
             shared, body = check_agents.read_frontmatter(root / ".agents" / skill)
-            self.assertEqual(shared["name"], f"{name}-tdd")
+            self.assertEqual(shared["name"], f"{name}-implement")
             self.assertEqual(body, "See #git-rules.")
             # Claude gets the whole skill. Both folders have the same depth, so relative links work in each.
             self.assertEqual((root / ".claude" / skill).read_bytes(), (root / ".agents" / skill).read_bytes())
@@ -114,8 +116,8 @@ class GeneratorTests(unittest.TestCase):
 
     def test_developer_roles_and_tool_permissions(self):
         self.generate()
-        readers = {"domain-tester", "ui-tester", "change-reviewer"}
-        writers = {"ui-developer", "core-developer", "test-developer"}
+        readers = {"tester", "reviewer"}
+        writers = {"developer"}
         for directory, roles in (("agents", writers), ("read-only", readers)):
             folder = self.first / ".codex" / directory
             self.assertEqual({path.stem for path in folder.glob("*.toml")}, roles)
@@ -131,13 +133,35 @@ class GeneratorTests(unittest.TestCase):
                                                        "send_message"])
                     self.assertIs(plugin["excludeDefaultComponents"], True)
                 else:
-                    claude_tools = {"Read", "Edit", "Write", "Bash", "Glob", "Grep"}
-                    plugin_tools = {"read_file", "edit_file", "write_file", "run_command"}
-                    if role != "test-developer":
-                        claude_tools.update({"WebFetch", "WebSearch"})
-                        plugin_tools.update({"manage_task", "search_web"})
+                    claude_tools = {"Read", "Edit", "Write", "Bash", "Glob", "Grep", "WebFetch", "WebSearch"}
+                    plugin_tools = {"read_file", "edit_file", "write_file", "run_command", "manage_task", "search_web"}
                     self.assertEqual(set(claude["tools"].split(", ")), claude_tools)
                     self.assertEqual(set(plugin["tools"]), plugin_tools)
+
+    def test_workflows_and_references(self):
+        self.generate()
+        for directory in (".claude/skills", ".agents/skills"):
+            skills = {path.parent.name for path in (self.first / directory).glob("*/SKILL.md")}
+            self.assertEqual(skills, {"first-implement", "first-test", "first-review", "first-orchestrate"})
+        for guide in ("ui", "data", "testing"):
+            self.assertTrue((self.first / f"docs/agents/{guide}.md").is_file())
+
+    def test_retired_skill_paths_block_writes_but_preserve_local_skills(self):
+        local = self.second / ".agents/skills/local-test/SKILL.md"
+        local.parent.mkdir(parents=True)
+        local.write_bytes(b"Local guidance.\n")
+        for folder in (".agents", ".claude"):
+            for name in ("tdd", "deliver-feature", "review-change"):
+                with self.subTest(folder=folder, name=name):
+                    stale = self.second / folder / f"skills/second-{name}/SKILL.md"
+                    stale.parent.mkdir(parents=True, exist_ok=True)
+                    stale.write_bytes(b"Old rules.\n")
+                    self.assertIn(str(stale), self.generate(self.first, self.second, success=False))
+                    self.assertFalse((self.first / ".codex").exists())
+                    self.assertEqual(stale.read_bytes(), b"Old rules.\n")
+                    stale.unlink()
+        self.generate(self.first, self.second)
+        self.assertEqual(local.read_bytes(), b"Local guidance.\n")
 
     def test_unexpected_roles_block_both_projects_without_deleting_local_files(self):
         self.generate(self.first, self.second)
@@ -167,11 +191,14 @@ class GeneratorTests(unittest.TestCase):
         self.generate("--check")
         previous = plugins / "old-slug/agents"
         previous.mkdir(parents=True)
-        reviewer = (plugins / "first/agents/change-reviewer.md").read_bytes()
+        reviewer = (plugins / "first/agents/reviewer.md").read_bytes()
         stale = {
             "renamed.md": reviewer.replace(b'"send_message"', b'"run_command"'),
             "domain-tester.md": b"---\nname: other\ntools: [run_command]\n---\n",
             "alias.md": b"---\nname: 'ui-tester'\ntools: [run_command]\n---\n",
+            "legacy.md": b"---\nname: 'graph-tester'\ntools: [run_command]\n---\n",
+            "workspace-tester.md": b"---\nname: other\ntools: [run_command]\n---\n",
+            "change-reviewer.md": b"---\nname: other\ntools: [run_command]\n---\n",
         }
         for name, content in stale.items():
             (previous / name).write_bytes(content)
@@ -199,23 +226,23 @@ class GeneratorTests(unittest.TestCase):
                  r'instructions = "Path C:\\flow\n\"\"\"\nmodel = \"other\""' + "\n")
         source.write_bytes(source.read_bytes().replace(self.role.encode(), prose.encode()))
         self.generate()
-        codex = tomllib.loads((self.first / ".codex/agents/ui-developer.toml").read_text())
+        codex = tomllib.loads((self.first / ".codex/agents/developer.toml").read_text())
         self.assertEqual(set(codex), {"name", "description", "developer_instructions"})
         self.assertEqual(codex["developer_instructions"].strip(), 'Path C:\\flow\n"""\nmodel = "other"')
-        header, body = check_agents.read_frontmatter(self.first / ".claude/agents/ui-developer.md")
+        header, body = check_agents.read_frontmatter(self.first / ".claude/agents/developer.md")
         self.assertEqual(header["description"], 'Review "quotes"\ntools: Bash')
         self.assertEqual(body, codex["developer_instructions"].strip())
 
     def test_check_reports_all_changes_without_repair(self):
         self.generate()
         config = self.first / ".codex/config.toml"
-        role = self.first / ".claude/agents/change-reviewer.md"
+        role = self.first / ".claude/agents/reviewer.md"
         self.assertEqual(config.read_bytes(), b"cap = 3\n")
         config.write_bytes(b"cap = 99\n")
         role.unlink()
         log = self.generate("--check", success=False)
         self.assertIn("config.toml", log)
-        self.assertIn("change-reviewer.md", log)
+        self.assertIn("reviewer.md", log)
         self.assertEqual(config.read_bytes(), b"cap = 99\n")
         self.assertFalse(role.exists())
         self.generate()
@@ -224,13 +251,13 @@ class GeneratorTests(unittest.TestCase):
     def test_missing_source_is_an_error_even_when_outputs_exist(self):
         self.generate()
         config = self.first / ".codex/config.toml"
-        for name, missing in (("skills/tdd.md", "tdd.md"), ("files/CLAUDE.md.in", "CLAUDE.md.in"),
-                              ("roles.toml", "ui-developer")):
+        for name, missing in (("skills/implement.md", "implement.md"), ("files/CLAUDE.md.in", "CLAUDE.md.in"),
+                              ("roles.toml", "developer")):
             with self.subTest(name=name):
                 path = self.script.parent / name
                 original = path.read_bytes()
                 if name == "roles.toml":
-                    path.write_bytes(original.replace(("[ui-developer]\n" + self.role).encode(), b""))
+                    path.write_bytes(original.replace(("[developer]\n" + self.role).encode(), b""))
                 else:
                     path.unlink()
                 try:
@@ -303,13 +330,14 @@ class GeneratorTests(unittest.TestCase):
         self.generate("--check")
 
     def test_invalid_target_prevents_writes_to_both(self):
-        for file, before, after in (("AGENTS.md", "shared-agents:end", "shared-agents:start"),
-                                    ("docs/agents/project.toml", '"second"', '"../outside"')):
+        for file, before, after, reason in (
+                ("AGENTS.md", "shared-agents:end", "shared-agents:start", "shared-agents markers"),
+                ("docs/agents/project.toml", '"second"', '"../outside"', "invalid or missing slug")):
             with self.subTest(file=file):
                 path = self.second / file
                 original = path.read_bytes()
                 path.write_bytes(original.replace(before.encode(), after.encode()))
-                self.generate(self.first, self.second, success=False)
+                self.assertIn(reason, self.generate(self.first, self.second, success=False))
                 self.assertFalse((self.first / ".codex").exists())
                 path.write_bytes(original)
 
@@ -317,7 +345,7 @@ class GeneratorTests(unittest.TestCase):
         guide = self.first / "AGENTS.md"
         original = guide.read_bytes()
         (self.script.parent / "files/AGENTS.md.in").write_bytes(b"Conflicting template.\n")
-        self.generate(success=False)
+        self.assertIn("unexpected ['AGENTS.md.in']", self.generate(success=False))
         self.assertEqual(guide.read_bytes(), original)
 
     def test_static_templates_cannot_replace_project_files_or_user_overrides(self):
@@ -352,12 +380,12 @@ class GeneratorTests(unittest.TestCase):
                 (self.first / ".codex").symlink_to(self.second, target_is_directory=True)
         except OSError as error:
             self.skipTest(str(error))
-        self.generate(success=False)
+        self.assertIn("Refusing redirected output", self.generate(success=False))
         self.assertFalse((self.second / "config.toml").exists())
 
     def test_refuse_hard_linked_output(self):
         other = self.second / "local.txt"
         other.write_bytes(b"Local settings.\n")
         (self.first / "CLAUDE.md").hardlink_to(other)
-        self.generate(success=False)
+        self.assertIn("Refusing redirected output", self.generate(success=False))
         self.assertEqual(other.read_bytes(), b"Local settings.\n")

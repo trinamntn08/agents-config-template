@@ -9,28 +9,28 @@
 
 ## Use the skills
 
-- **Build a feature or fix a bug** — `/project-deliver-feature`
-- **Coordinate parallel work** — `/project-orchestrate`
-- **Write a failing test first** — `/project-tdd`
-- **Request an independent review** — `/project-review-change`
+- Implement a feature or fix with a failing test first using `/project-implement`.
+- Investigate uncertain behavior using `/project-test`.
+- Request independent review using `/project-review`.
+- Coordinate parallel work or handoffs using `/project-orchestrate`.
 
 ## Read-only roles
 
-- Assign `domain-tester`, `ui-tester` or `change-reviewer` by name. Provide the baseline, relevant files and test results.
-- These roles can read and search files. The [Bash guard](../tools/review_git.py) allows one Git inspection command at a time.
+- Assign `tester` or `reviewer` by name with [one complete brief](agents/workflow.md#read-only-assignments).
+- These roles can read and search files. The [Bash guard](../tools/review_git.py) allows one Git inspection command at a time. It refuses arguments naming a path that a `Read` rule denies. It cannot hide such a file from the diff of a whole commit.
 - The primary agent runs other commands. [File restrictions](../.claude/settings.json) apply to file tools. Shell access follows session permissions.
 
 ## Verify the setup
 
 - Run the [configuration checks](../README.md#check-the-configuration).
-- Use `/memory` to confirm the imported rules and `/agents` to check all [six roles](../.claude/agents/).
+- Use `/memory` to confirm the imported rules and `/agents` to check all [three roles](../.claude/agents/).
 - Check the skill menu for all [four skills](../.claude/skills/).
-- Ask `change-reviewer` to run `git diff --stat`, then `git --version` separately. The first should run and the second should be blocked.
+- Ask `reviewer` to run `git diff --stat`, then `git --version` separately. The first should run and the second should be blocked.
 - If both run, check workspace trust and make sure `disableAllHooks` is off before assigning read-only work.
 
 ## See time and token use
 
-- **Current task** — Run `python -B tools/agent_usage.py --task` before replying.
+- **Multi-agent work or requested details** — Run `python -B tools/agent_usage.py --task` before replying.
 - **Project history** — Run `python tools/agent_usage.py`. Add `--since YYYY-MM-DD` to filter by start date.
 
 [Shared workflow](agents/workflow.md) · [Task reports](agents/workflow.md#report-task-usage) · [Project credits](provenance.md)

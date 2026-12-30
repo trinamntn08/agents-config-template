@@ -1,27 +1,15 @@
-# Project instructions
+# Project guidance
 
-Follow the [repository map](../../AGENTS.md#repository-map) and run the checks listed in the [root instructions](../../AGENTS.md). Record project-specific entry points, commands and compatibility constraints here when adopting the template. For dependent changes, copy the [handoff template](handoff_template.md) into the ignored `.tmp/` directory. Include essential evidence in the response so another checkout can resume.
+This template generates shared agent configuration. Edit [sources](../../tools/agent_config/README.md#what-to-edit) first. Use [root checks](../../AGENTS.md#checks) and keep the task record in `.tmp/`. Replace the examples below with local commands and compatibility constraints when adopting the template.
 
-## ui-developer
+## developer
 
-Own the assigned interface code and tests. Follow existing design and accessibility conventions. Exercise the affected journey, including keyboard use, error messages and recovery. Coordinate data contracts with the primary agent.
+For tool changes, use a temporary project and exercise the public CLI. Check normal and rejected inputs, file preservation and repeated runs. Keep generated output in sync. For an interface, verify the affected journey on the target platform. Use a separate tests-only assignment when shared acceptance cases benefit from independent authorship.
 
-## core-developer
+## tester
 
-Own assigned logic, integration code and focused tests. Check a normal input, a boundary and a rejected input. Confirm that failures leave valid state intact. For agent tooling, use a temporary project and exercise the public command line.
+Propose a passing control and nearby failure. For example, on a disposable project confirm generation with `--check` passes. Change a generated description and confirm the same check reports drift without rewriting the edit. The primary agent runs these trials. Assess the observed results and report any missing evidence.
 
-## test-developer
+## reviewer
 
-Own only the assigned shared tests and fixtures. Use deterministic inputs and isolated directories. Capture the intended failure before implementation and verify the same assertions after integration. The primary agent coordinates shared test registration.
-
-## domain-tester
-
-Propose a passing case and a nearby failure through the same public interface. Ask the primary agent to run the cases and provide results. For example, on a disposable checkout, verify that generation with `--check` passes, change a generated description and confirm the same check reports drift without rewriting the edited file.
-
-## ui-tester
-
-Provide a reproducible journey with starting state, actions and visible results. For example, submit an invalid value, check the error and keyboard focus, correct the value and submit again. Ask the primary agent for direct observations on the affected platform. Identify any missing evidence.
-
-## change-reviewer
-
-Inspect the complete candidate and test evidence. Trace changed contracts through their callers and check compatibility, handling of failures and possible data loss. For configuration changes, check equivalent instructions across clients, read-only restrictions, generated output, local overrides and credential exclusions. Separate observed results from assumptions.
+Check contracts, caller compatibility and failure recovery. Compare generated instructions, permissions and read-only restrictions across clients. Check local overrides, credential exclusions, release inventory and upgrade behavior. Review the final diff and tests, including any new files.

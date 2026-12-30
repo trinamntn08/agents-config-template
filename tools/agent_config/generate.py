@@ -12,12 +12,15 @@ import tomllib
 
 
 SOURCE = Path(__file__).resolve().parent
-READ_ONLY_ROLES = {"domain-tester", "ui-tester", "change-reviewer"}
-ROLES = {"ui-developer", "core-developer", "test-developer"} | READ_ONLY_ROLES
-SKILLS = {"deliver-feature.md", "orchestrate.md", "review-change.md", "tdd.md"}
+READ_ONLY_ROLES = {"tester", "reviewer"}
+ROLES = {"developer"} | READ_ONLY_ROLES
+RETIRED_READ_ONLY_ROLES = {"domain-tester", "ui-tester", "change-reviewer"}
+SKILLS = {"implement.md", "orchestrate.md", "review.md", "test.md"}
+RETIRED_SKILLS = {"deliver-feature", "review-change", "tdd"}
 SHARED_FILES = {
     ".clang-format", ".codex/config.toml", "CLAUDE.md", "GEMINI.md",
     "docs/agents/workflow.md", "docs/agents/handoff_template.md",
+    "docs/agents/ui.md", "docs/agents/data.md", "docs/agents/testing.md",
 }
 # Other projects get exact copies of these tools and their tests.
 SHARED_SCRIPTS = (
@@ -44,23 +47,22 @@ def quote(value):
 
 
 def role_files(name, description, body, slug):
-    """Use the same role text everywhere. Only developer roles can edit."""
-    if not SLUG.fullmatch(name):
-        raise ValueError(f"Invalid role name: {name}")
-    implements_product = name in {"ui-developer", "core-developer"}
-    writer = implements_product or name == "test-developer"
-    claude = dict(tools="Read, Glob, Grep, Bash", hooks=COMMAND_GUARD)
+    """Choose the permissions of a role and render its client profiles."""
+    writer = name == "developer"
     antigravity = dict(subagent=True, mainAgent=False)
     if writer:
-        claude = dict(tools="Read, Edit, Write, Bash, Glob, Grep")
-        antigravity["tools"] = ["read_file", "edit_file", "write_file", "run_command"]
-        if implements_product:
-            claude["tools"] += ", WebFetch, WebSearch"
-            antigravity["tools"].extend(["manage_task", "search_web"])
+        claude = dict(tools="Read, Edit, Write, Bash, Glob, Grep, WebFetch, WebSearch")
+        antigravity["tools"] = ["read_file", "edit_file", "write_file", "run_command", "manage_task", "search_web"]
     else:
+        claude = dict(tools="Read, Glob, Grep, Bash", hooks=COMMAND_GUARD)
         antigravity.update(excludeDefaultComponents=True, tools=[
             "read_file", "grep_search", "find_by_name", "list_dir", "send_message"])
+    yield from profile_files(name, description, body, slug, writer, claude, antigravity)
 
+
+def profile_files(name, description, body, slug, writer, claude, antigravity):
+    if not SLUG.fullmatch(name):
+        raise ValueError(f"Invalid role name: {name}")
     # Restricted Codex profiles must only be loaded by the read-only launcher.
     directory = "agents" if writer else "read-only"
     escaped = body.replace("\\", "\\\\").replace('"', '\\"')
@@ -90,7 +92,7 @@ def update_guide(path, section):
     return text[:block.start(2)] + replacement + text[block.end(2):]
 
 
-def render(root):
+def render(root, *, allow_retired=False):
     settings = root / "docs/agents/project.toml"
     project = tomllib.loads(settings.read_text(encoding="utf-8"))
     for key in ("slug", "checks", "git", "project"):
@@ -100,6 +102,11 @@ def render(root):
                 or not value.strip() or INVALID_TEXT.search(value)):
             raise ValueError(f"{settings}: invalid or missing {key}")
     slug = project["slug"]
+    retired = [root / client / "skills" / f"{slug}-{name}" / "SKILL.md"
+               for client in (".agents", ".claude") for name in sorted(RETIRED_SKILLS)]
+    stale = [str(path) for path in retired if path.exists() or path.is_symlink()]
+    if stale and not allow_retired:
+        raise ValueError("Review and retire obsolete skills manually:\n" + "\n".join(stale))
 
     def expand(text):
         return TOKEN.sub(lambda match: project[match[1]], text)
@@ -142,14 +149,15 @@ def render(root):
 
 def is_restricted_plugin_role(path):
     """Recognize previous role files even after a plugin or file rename."""
-    if path.stem.casefold() in READ_ONLY_ROLES:
+    restricted = READ_ONLY_ROLES | RETIRED_READ_ONLY_ROLES | {"graph-tester", "workspace-tester"}
+    if path.stem.casefold() in restricted:
         return True
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     if not text.startswith("---\n"):
         return False
     header = text[4:].partition("\n---\n")[0]
     names = re.findall(r"""^name[ \t]*:[ \t]*['"]?([\w-]+)['"]?[ \t]*(?:#.*)?$""", header, re.M)
-    return any(name.casefold() in READ_ONLY_ROLES for name in names)
+    return any(name.casefold() in restricted for name in names)
 
 
 def has_project_style(root):
@@ -245,6 +253,14 @@ def main():
     try:
         # Validate all inputs and destinations before writing to any project.
         projects = {root: list(differences(root)) for root in dict.fromkeys(p.resolve() for p in args.roots)}
+        # Only sync can authorize new destinations and update the release lock.
+        for root in projects:
+            lock = root / "docs/agents/template.lock.toml"
+            if lock.exists() or lock.is_symlink():
+                # The verifier uses the generator's inventory. Load it only for pinned projects.
+                sys.dont_write_bytecode = True
+                import verify
+                verify.check_lock(root)
         process_changes(projects, not args.check)
     except (OSError, ValueError, KeyError) as error:
         print(f"Agent generation failed: {error}", file=sys.stderr)

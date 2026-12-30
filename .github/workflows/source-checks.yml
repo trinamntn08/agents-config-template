@@ -1,23 +1,44 @@
 name: Agent configuration
 
-on: [push, pull_request]
+# A pull request already covers its branch. Run pushes only on main.
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   source-checks:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: "3.11"
+          # Reading compressed Codex sessions needs Python 3.14.
+          - os: ubuntu-latest
+            python: "3.14"
+          # The tools have Windows-only paths. Its temporary folder also has a short name.
+          - os: windows-latest
+            python: "3.11"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # Keep the parent so the whitespace check sees only the latest change.
           fetch-depth: 2
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python }}
       - run: python tools/agent_config/generate.py --check
       - run: python tools/check_agents.py
-      - run: python -B -m unittest discover -s tools -p 'test_*.py'
+      - run: python -B -m unittest discover -s tools
       - run: git show --diff-merges=first-parent --check --oneline HEAD

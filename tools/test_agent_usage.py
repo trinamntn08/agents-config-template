@@ -97,6 +97,35 @@ class UsageReport(unittest.TestCase):
             with self.subTest(session=session):
                 self.assertIn("unavailable", self.report("--task", "--session", session, code=1))
 
+    def test_task_finds_session_started_in_another_folder(self):
+        # Claude names the log folder after the directory where the session started, here the parent of the project.
+        self.log("one/subagents/agent-x.jsonl", prompt(0), reply(1, "x", attributionAgent="wrong"))
+        self.logs = self.logs.with_name(re.sub(r"[^A-Za-z0-9]", "-", str(agent_usage.ROOT.parent)))
+        self.log("one.jsonl", prompt(0), reply(1, "m"))
+        self.log("one/subagents/agent-a.jsonl", prompt(0), reply(2, "a"), meta={"agentType": "Explore"})
+        report = self.report("--task", "--session", "one")
+        self.assertRegex(report, r"main session\s+60.0\s+2000\s+3000\s+1000")
+        self.assertRegex(report, r"Explore\s+120.0\s+2000\s+3000\s+1000")
+        self.assertNotIn("wrong", report)
+
+    def test_task_prefers_project_folder_and_does_not_guess_between_others(self):
+        project = self.logs
+        self.log("own.jsonl", prompt(0), reply(1, "own", output=9))
+        for name in ("first", "second"):
+            self.logs = project.with_name(name)
+            self.log("one.jsonl", prompt(0), reply(1, name))
+        self.log("own.jsonl", prompt(0), reply(1, "copy"))
+        self.assertRegex(self.report("--task", "--session", "own"), r"main session\s+60.0\s+2000\s+3000\s+9\b")
+        self.assertIn("unavailable", self.report("--task", "--session", "one", code=1))
+
+    def test_task_session_cannot_name_a_path_or_pattern(self):
+        self.logs = self.logs.with_name("elsewhere")
+        path = self.log("one.jsonl", prompt(0), reply(1, "m"))
+        for session in ("*", "o?e", "[o]ne", "..", "../elsewhere/one", "elsewhere/one", "..\\elsewhere\\one",
+                        str(path.with_suffix("")), "one.jsonl/../one", "one\n"):
+            with self.subTest(session=session):
+                self.assertIn("pass --session ID", self.report("--task", "--session", session, code=1))
+
     def test_task_injected_context_does_not_interrupt_time(self):
         self.log("one.jsonl", prompt(0), prompt(.25, isMeta=True), prompt(.75, isSynthetic=True), reply(1, "r"))
         self.assertRegex(self.report("--task", "--session", "one"), r"main session\s+60\.0\s+2000\s+3000\s+1000")

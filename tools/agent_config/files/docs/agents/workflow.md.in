@@ -1,99 +1,49 @@
 # Shared agent workflow
 
-- Confirm the goal, branch, starting commit and existing edits. Preserve the user's work.
-- Keep planning and reviews read-only unless the user requests edits. For reviews, send the [independent reviewer](#review-a-change) the baseline, diff and evidence.
-- Before editing, create or resume a task branch. Follow the [Git rules](../../AGENTS.md#{{git}}) and [required checks](../../AGENTS.md#{{checks}}).
-
 ## Choose the workflow
 
-Choose by impact. Switch workflows as scope grows. Never split work to claim an exception. If unsure, get a review.
+Use [AGENTS.md](../../AGENTS.md) for role selection and review triggers. Apply the smallest workflow that covers the request. Reassess whenever scope changes.
 
-- **Routine editorial edit** — Standalone documentation with unchanged meaning. Work alone. Check links, examples, formatting and the diff. Skip separate review and the task record.
-- **Very small fix** — A few lines in one source file plus its test. The owner runs checks, rereads the diff and reports that no separate review took place.
-- **Focused change** — Use [delivery](../../.agents/skills/{{slug}}-deliver-feature/SKILL.md). One owner handles the change and tests. An independent reviewer checks the final diff and results.
-- **Risky or dependent change** — Use [orchestration](../../.agents/skills/{{slug}}-orchestrate/SKILL.md). Split ownership as needed. Run [exploratory tests](#exploratory-testing) and get independent review.
+| Example | Action |
+| --- | --- |
+| Correct a README typo | Work alone and check wording, examples, links and whitespace. |
+| Fix a private counting error | Use [implement](../../.agents/skills/{{slug}}-implement/SKILL.md) with a regression test. |
+| Add a routine feature across eight files | Implement it, then obtain [review](../../.agents/skills/{{slug}}-review/SKILL.md) because of its size. |
+| Keyboard focus remains uncertain | Use [test](../../.agents/skills/{{slug}}-test/SKILL.md) with an independent tester. |
+| Adjust a permission with complete test coverage | Obtain [review](../../.agents/skills/{{slug}}-review/SKILL.md) even for a single line. |
+| Migrate records with uncertain recovery | Assign both a tester and a separate reviewer. |
+| Implement independent UI and data work | Agree on the contract, then [orchestrate](../../.agents/skills/{{slug}}-orchestrate/SKILL.md) if splitting work helps. |
 
-### Limits on exceptions
-
-- Routine edits exclude UI copy, code, tests, configuration, instructions and public contracts.
-- Very small fixes must leave data formats, recovery, public interfaces, execution, concurrency, process bridges, permissions, dependencies, build files and agent setup unchanged.
-- Require [TDD](../../.agents/skills/{{slug}}-tdd/SKILL.md) for all features and fixes, and independent review for all but very small fixes.
-
-## Implement a change
-
-- **Assign work** — Follow the [repository map](../../AGENTS.md#repository-map). Settle shared contracts and state first. Give each worker the baseline, dependencies, exclusive files or read-only scope, acceptance criteria, compatibility constraints and [checks](project.md).
-- **Coordinate** — One writer per file, up to three workers at once. Run jobs that share ports, fixtures or build directories one at a time.
-- **Test first** — For features, fixes and new checker behavior, a UI or core developer demonstrates the expected failure before implementation.
-- **Shared tests** — When `test-developer` owns a case, confirm its expected failure before assigning dependent work. Repeat the same assertion after integration.
-- **Verify** — Exercise the target platform. Update and check affected documentation. Report commands, results and unavailable checks to the reviewer and in the reply.
-- **Handoffs and test campaigns** — Use orchestration. Use one [task record](handoff_template.md) in the project location for dependent work or handoffs. On resume, compare the recorded revision, edits and evidence with the checkout.
+Only the primary agent delegates. When a worker is unavailable, the primary agent can implement directly. Never replace a restricted role with a writable worker. For a dependent task or handoff, use one [task record](handoff_template.md).
 
 ## Read-only assignments
 
-Developers keep editing tools. Use restricted sessions for `domain-tester`, `ui-tester` and `change-reviewer`. If unavailable, report the gap. Never substitute a writable agent.
+Use a fresh session for each independent assignment. Put everything in one brief. A missing fact costs another session. Provide the stable candidate, expected behavior, relevant paths and verification evidence, or the [task record](handoff_template.md) that holds them. Keep client restrictions active.
 
-- **Codex** — From the root, run [the launcher](../../tools/run_read_only.py) once per assignment. It validates roles and disables approvals. Requires Python 3.11+, a signed-in Codex CLI and, on Windows, MXC.
-
-  `python -B tools/run_read_only.py --usage <role> "<assignment>"`
-
-- **Claude Code** — Trust the workspace and enable hooks or the [Bash guard](../../tools/review_git.py) will not run. It needs `python` on PATH. The named agent can read, search and run one permitted Git inspection command at a time.
-- **Antigravity** — Select the named agent. It can read, search and report findings but has no shell. Supply a file path to the full diff, including new files.
-
-### Who runs the checks
-
-- **Testers** — Design cases and assess results independently.
-- **Testers and reviewers** — Distinguish direct observations from supplied evidence.
-- **Primary agent** — Run builds, UI actions and checks requiring writes. Return steps, inputs, observations and logs. Supply any missing baseline, paths and evidence.
+- **Codex** requires a signed-in CLI, Python 3.11+ and MXC on Windows. From the project root run `python -B tools/run_read_only.py --usage tester "Design trials for the affected behavior."` or `python -B tools/run_read_only.py --usage reviewer "Review the staged diff against HEAD and supplied evidence."` Include the actual scope and evidence in the assignment. Keep restricted profiles outside the writable agents directory.
+- **Claude Code** requires trusted workspace hooks and Python on PATH. The [command guard](../../tools/review_git.py) permits one Git inspection at a time and refuses paths that a `Read` rule denies. It cannot hide such a file from the diff of a whole commit, so keep secrets out of history. Stop if hooks are disabled.
+- **Antigravity** restricts tools to reading, searching and reporting. Supply a complete diff file including new files.
 
 ## Exploratory testing
 
-- **Select testers** — For risky changes, choose a tester who did not contribute. Assign both `domain-tester` and `ui-tester` when both areas change.
-- **Missing tester** — Run feasible checks yourself. Label them as self-checks. Required review still applies.
-- **Set the scope** — Give testers the same stable commit, diff including new files, build and platform. Specify a passing control, observable expectation and time or iteration limit.
-- **Domain** — [Check expected results](project.md#domain-tester), rejections and retained data.
-- **UI** — Compare [visible feedback](project.md#ui-tester) with actual state on the same input.
-- **Isolate trials** — The primary agent uses separate scratch space, project copies and outputs per trial. Reuse the trial's isolated profile for restarts. Leave sources, Git index, personal profiles and external services untouched.
-- **Run trials** — Vary one condition at a time. Stop on hangs, crashes or uncontrolled growth.
-- **Report** — Even if all cases pass, list attempts, limits and gaps, including missing platforms or fixtures. Label observations by platform. Separate source-only evidence.
-- **Findings** — Include the candidate, minimal input and steps, seed if relevant, frequency, expected and actual behavior, impact and confidence.
-- **Retest** — The primary agent routes confirmed defects through TDD. Mark affected evidence invalid after edits. Repeat the original sequence on the corrected build with the same tester when available. Keep intermittent failures visible.
+Use a noncontributing tester, who states the passing result of each trial. The primary agent runs builds, UI actions and checks requiring writes on disposable inputs. When a result is unclear, return the steps, observations and limits for assessment. Follow the [testing guide](testing.md). If a tester is unavailable, label self-checks and report the gap. Required review still applies.
 
 ## Review a change
 
-- Assign an independent, [read-only](#read-only-assignments) `change-reviewer`. Contributors, including test authors, must decline.
-- Provide the base commit, stable diff including new files, authors, acceptance criteria, tests and results. Leave out the reasons behind implementation choices.
-- The reviewer follows [{{slug}}-review-change](../../.agents/skills/{{slug}}-review-change/SKILL.md), requests missing evidence from the primary agent and reports each defect's location, trigger and impact.
-- Return findings to the owner. Repeat verification and independent review after corrections. Record the reviewer, revision and outcome.
-- If review is unavailable, leave a handoff with review pending. **Never publish while required review is pending.**
+Send a noncontributing reviewer the final diff including new files and the [task record](handoff_template.md). It holds the baseline, authors, acceptance criteria, the failing test with its passing rerun, results and gaps. Leave out implementation rationale. The reviewer must decline if they authored tests, code or integration changes. Switching roles within one session cannot establish independence.
+
+Return findings to the owner. After corrections repeat affected checks. A fresh reviewer then checks the earlier findings and the correction. Review the complete diff again when a correction touches a review trigger. After two unsuccessful rounds, report unresolved findings and involve the user if a decision is needed. The review requirement still applies. Record the reviewer, revision and outcome. When required review is unavailable, leave a handoff with review pending and do not publish.
 
 ## Report task usage
 
-The primary agent runs the [report](../../tools/agent_usage.py) from the root once per request, including questions, reviews and blocked tasks. Run it after all checks and assignments, just before replying.
+Skip automatic usage reports for routine solo work. For a multi-agent task, include one compact summary with elapsed or estimated active time and new input, cached input and output tokens. For benchmarks or on request, show each agent separately.
 
-- **Codex** — `python -B tools/agent_usage.py --codex --task` covers the latest turn and linked workers. Include each read-only launcher's separate usage line.
-- **Claude Code** — `python -B tools/agent_usage.py --task` covers the latest request and its subagents.
-- **Antigravity** — Use client measurements. The script cannot read these sessions.
+- Codex uses `python -B tools/agent_usage.py --codex --task`. Include each separate launcher's usage line once.
+- Claude Code uses `python -B tools/agent_usage.py --task`, including subagents.
+- Antigravity uses client measurements.
 
-End with one compact row per agent, including the primary. Label repeated roles separately.
-
-- Show estimated active seconds and new input, cached input and output tokens. Label launcher times as elapsed seconds.
-- Times can overlap. Avoid adding them. The snapshot excludes the final reply.
-- Mark missing values unavailable and briefly explain why. Continue the task. Never guess, substitute project totals or share session IDs, prompts or raw logs.
+Run once before replying. Mark missing measurements unavailable. Times can overlap. Do not sum active times or share raw prompts, logs or session identifiers.
 
 ## Maintain this setup
 
-- **Shared files** — Edit the [private template](../../tools/agent_config/README.md) to change roles, tools, skills, shared instructions, workflow or handoff. Follow the [update procedure](../../tools/agent_config/README.md#compare-and-update-projects).
-- **Project rules** — Keep local rules and folder ownership outside the shared markers in [AGENTS.md](../../AGENTS.md). Put role examples and commands in [project.md](project.md). Keep permissions and plugin metadata local.
-- **Profile** — Set names, links, ignored paths and credential exclusions in [project.toml](project.toml). After changes, run `python tools/agent_config/generate.py` from the root.
-- **Pinned releases** — Commit the tools and generated files for offline use. Run `python -B tools/agent_config/verify.py` to verify the locked snapshot.
-
-Run from the root with Git and Python 3.11+. Stage new documents first. The [checker](../../tools/check_agents.py) skips untracked notes.
-
-```sh
-python tools/agent_config/generate.py --check
-python tools/check_agents.py
-python -B -m unittest discover -s tools -p 'test_*.py'
-git diff --check
-```
-
-`--check` detects drift without writing. The checker verifies role parity and placement, tool restrictions, Claude's command guard, skill references and copies, links and paths. Verify client discovery and sandbox behavior separately.
+Follow the [shared configuration procedure](../../tools/agent_config/README.md). In a pinned project run `python -B tools/agent_config/verify.py`. Change shared rules in the private template and update projects through reviewed snapshots. Keep role text identical across clients and leave model selection to the client. Preserve local settings and apply [formatting checks](../../tools/agent_config/README.md#format-c-code) to changed C++ lines.

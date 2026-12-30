@@ -1,5 +1,6 @@
 """Test release selection and preparation in disposable template and project checkouts."""
 
+import ctypes
 import hashlib
 import json
 from pathlib import Path
@@ -88,7 +89,8 @@ class DistributionTests(unittest.TestCase):
         git(cls.template, "tag", "v1.1.0")
 
     def setUp(self):
-        base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # The tools report resolved paths. A temporary folder can have a short Windows name.
+        base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.source = base / "template"
         self.target = base / "consumer"
         self.output = base / "out.json"
@@ -104,6 +106,9 @@ class DistributionTests(unittest.TestCase):
         if error:
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(error, result.stderr)
+            # A crash is not a refusal.
+            self.assertTrue(result.stderr.startswith("Distribution failed: "), result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
             return
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(self.output.read_text(encoding="utf-8") if command == "prepare" else result.stdout)
@@ -119,6 +124,28 @@ class DistributionTests(unittest.TestCase):
         self.cli("compare-targets", registry=registry, project="SmartFlow-Sandbox", error="enabled")
         registry.write_text(MATRIX.replace(REPO, "other/SmartSmash"), encoding="utf-8")
         self.cli("compare-targets", registry=registry, error="repository")
+
+    def test_compare_refuses_a_linked_registry(self):
+        registry = self.target.parent / "registry.toml"
+        registry.write_text(MATRIX, encoding="utf-8")
+        link = self.target.parent / "link.toml"
+        try:
+            link.symlink_to(registry)
+        except OSError as error:
+            self.skipTest(f"Cannot create a symbolic link: {error}")
+        self.cli("compare-targets", registry=link, error="redirected")
+
+    @unittest.skipUnless(sys.platform == "win32", "Only Windows has short names")
+    def test_compare_accepts_a_short_windows_name(self):
+        registry = self.target.parent / "long registry name.toml"
+        registry.write_text(MATRIX, encoding="utf-8")
+        buffer = ctypes.create_unicode_buffer(32768)
+        ctypes.windll.kernel32.GetShortPathNameW(str(registry), buffer, len(buffer))
+        if Path(buffer.value).name in ("", registry.name):
+            self.skipTest("This volume has no short names")
+        # A short name is an alias for the same file, not a redirect.
+        result = self.cli("compare-targets", registry=buffer.value)
+        self.assertEqual([item["name"] for item in result["include"]], ["SmartSmash"])
 
     def test_release_registry_selects_individual_projects_and_all(self):
         shutil.copyfile(Path(__file__).resolve().parents[1] / TARGETS, self.source / TARGETS)
@@ -197,11 +224,11 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(contents(self.target), after)
 
     def test_reject_drift_without_writing(self):
-        with (self.target / ".claude/agents/core-developer.md").open("ab") as out:
+        with (self.target / ".claude/agents/developer.md").open("ab") as out:
             out.write(b"Drift")
         publish_main(self.target)
         before = contents(self.target)
-        self.cli("prepare", error="drift")
+        self.cli("prepare", error=str(self.target / ".claude/agents/developer.md"))
         self.assertEqual(contents(self.target), before)
         self.assertFalse(self.output.exists())
 
