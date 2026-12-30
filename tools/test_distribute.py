@@ -197,7 +197,7 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(contents(self.target), after)
 
     def test_reject_drift_without_writing(self):
-        with (self.target / ".claude/agents/core-developer.md").open("ab") as out:
+        with (self.target / ".claude/agents/developer.md").open("ab") as out:
             out.write(b"Drift")
         publish_main(self.target)
         before = contents(self.target)

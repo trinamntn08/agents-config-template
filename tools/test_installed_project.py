@@ -54,12 +54,23 @@ class InstalledProjectTests(unittest.TestCase):
         self.assertTrue(guide.read_bytes().endswith(b"Keep changes local.\n"))
         self.assertFalse((project / CONFIG / "targets.toml").exists())
         self.assertFalse((project / "tools/test_installed_project.py").exists())
+        self.assertEqual({p.name for p in (project / CONFIG / "skills").glob("*.md")},
+                         {"implement.md", "orchestrate.md", "review.md", "test.md"})
+        self.assertEqual({p.name for p in (project / ".codex/agents").glob("*.toml")}, {"developer.toml"})
+        self.assertEqual({p.name for p in (project / ".codex/read-only").glob("*.toml")},
+                         {"reviewer.toml", "tester.toml"})
         verify = CONFIG + "/verify.py"
         run(CONFIG + "/generate.py", "--check")
         run("tools/check_agents.py")
         run(verify)
         run("-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py")
 
+        reference = project / "docs/agents/testing.md"
+        original = reference.read_bytes()
+        reference.write_bytes(original + b"\nDrift\n")
+        run(verify, error="testing.md")
+        reference.write_bytes(original)
+        run(verify)
         with (project / "docs/provenance.md").open("a", encoding="utf-8") as file:
             file.write("\n[Invalid](missing.md)\n")
         run("tools/check_agents.py", error="missing.md")

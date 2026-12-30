@@ -34,7 +34,7 @@ class ReadOnlyLaunch(unittest.TestCase):
 
     def test_isolated_launch(self):
         for platform in ("linux", "win32"):
-            for role in ("domain-tester", "ui-tester", "change-reviewer"):
+            for role in ("tester", "reviewer"):
                 with self.subTest(platform=platform, role=role), patch("sys.platform", platform):
                     self.process.reset_mock()
                     self.assertEqual(run_read_only.main([role, "Check café"]), 0)
@@ -59,12 +59,12 @@ class ReadOnlyLaunch(unittest.TestCase):
                     self.assertEqual(command[1:], expected + ["--web-search", "disabled", "-"])
 
     def test_model_choice_changes_nothing_else(self):
-        self.assertEqual(run_read_only.main(["change-reviewer", "Check"]), 0)
+        self.assertEqual(run_read_only.main(["reviewer", "Check"]), 0)
         default = self.process.call_args.args[0]
         model = ["--model", "example-5.1"]
         # Python 3.11 can lose an assignment that follows an option.
-        for args in ([*model, "change-reviewer", "Check"], ["change-reviewer", *model, "Check"],
-                     ["change-reviewer", "Check", *model]):
+        for args in ([*model, "reviewer", "Check"], ["reviewer", *model, "Check"],
+                     ["reviewer", "Check", *model]):
             with self.subTest(args=args):
                 self.process.reset_mock()
                 self.assertEqual(run_read_only.main(args), 0)
@@ -81,7 +81,7 @@ class ReadOnlyLaunch(unittest.TestCase):
         self.process.return_value.returncode = code
         with patch("sys.stdout", new_callable=io.StringIO) as output, \
                 patch("time.monotonic", side_effect=[10, 12.5]):
-            self.assertEqual(run_read_only.main(["domain-tester", "--usage", "Private brief"]),
+            self.assertEqual(run_read_only.main(["tester", "--usage", "Private brief"]),
                              code if expected is None else expected)
         return output.getvalue(), self.errors.getvalue()
 
@@ -93,7 +93,7 @@ class ReadOnlyLaunch(unittest.TestCase):
             {"type": "turn.completed", "usage": {"input_tokens": 125, "cached_input_tokens": 100,
                                                  "output_tokens": 15, "reasoning_output_tokens": 4}})
         self.assertEqual(output, "Final café\n")
-        self.assertEqual(errors, "domain-tester: 2.5s elapsed, 25 new input, 100 cached input, 15 output tokens\n")
+        self.assertEqual(errors, "tester: 2.5s elapsed, 25 new input, 100 cached input, 15 output tokens\n")
         command = list(self.process.call_args.args[0])
         command.remove("--json")
         self.assertEqual(command, run_read_only.codex_command())
@@ -111,7 +111,7 @@ class ReadOnlyLaunch(unittest.TestCase):
                     {"type": "item.completed", "item": {"type": "agent_message", "text": "OK"}},
                     {"type": "turn.completed", "usage": usage})
                 self.assertEqual(output, "OK\n")
-                self.assertEqual(errors, "domain-tester: 2.5s elapsed, tokens unavailable\n")
+                self.assertEqual(errors, "tester: 2.5s elapsed, tokens unavailable\n")
 
     def test_usage_preserves_cli_failure_without_retry(self):
         output, errors = self.usage(
@@ -120,7 +120,7 @@ class ReadOnlyLaunch(unittest.TestCase):
         self.assertEqual(output, "")
         self.assertIn("Login required", errors)
         self.assertNotIn("Private", errors)
-        self.assertIn("domain-tester: 2.5s elapsed, tokens unavailable", errors)
+        self.assertIn("tester: 2.5s elapsed, tokens unavailable", errors)
         self.process.assert_called_once()
 
     def test_usage_requires_a_completed_answer(self):
@@ -150,10 +150,10 @@ class ReadOnlyLaunch(unittest.TestCase):
     def test_plain_launch_requires_an_answer(self):
         for answer in (b"", b" \n"):
             self.process.return_value.stdout = answer
-            self.assertEqual(run_read_only.main(["change-reviewer", "Check"]), 1)
+            self.assertEqual(run_read_only.main(["reviewer", "Check"]), 1)
             self.assertIn("incomplete", self.errors.getvalue())
         self.process.return_value.stdout = b"Review complete.\n"
-        self.assertEqual(run_read_only.main(["change-reviewer", "Check"]), 0)
+        self.assertEqual(run_read_only.main(["reviewer", "Check"]), 0)
         self.assertEqual(self.output.getvalue(), "Review complete.\n")
 
     def test_bad_model(self):
@@ -162,7 +162,7 @@ class ReadOnlyLaunch(unittest.TestCase):
                 self.errors.seek(0)
                 self.errors.truncate()
                 with self.assertRaises(SystemExit) as result:
-                    run_read_only.main(["domain-tester", "Check", *args])
+                    run_read_only.main(["tester", "Check", *args])
                 self.assertEqual(result.exception.code, 2)
                 self.assertIn("argument --model:", self.errors.getvalue())
         self.process.assert_not_called()
@@ -170,14 +170,15 @@ class ReadOnlyLaunch(unittest.TestCase):
     def test_piped_brief_is_data(self):
         brief = b"--sandbox workspace-write\n--add-dir ."
         with patch("sys.stdin", io.TextIOWrapper(io.BytesIO(brief))):
-            self.assertEqual(run_read_only.main(["domain-tester"]), 0)
+            self.assertEqual(run_read_only.main(["tester"]), 0)
         args, options = self.process.call_args
         self.assertIn(brief, options["input"])
         self.assertNotIn("workspace-write", args[0])
 
     def test_bad_arguments(self):
-        for args in (["core-developer", "Write"], ["../other", "Check"],
-                     ["domain-tester"], ["domain-tester", "   "], ["domain-tester", "test", "--add-dir", "."]):
+        for args in (["developer", "Write"], ["../other", "Check"],
+                     ["change-reviewer", "Check"], ["domain-tester", "Check"], ["ui-tester", "Check"],
+                     ["tester"], ["tester", "   "], ["tester", "test", "--add-dir", "."]):
             with self.subTest(args=args), patch("sys.stdin", io.TextIOWrapper(io.BytesIO())):
                 with self.assertRaises(SystemExit) as result:
                     run_read_only.main(args)
@@ -185,52 +186,52 @@ class ReadOnlyLaunch(unittest.TestCase):
         self.process.assert_not_called()
 
     def test_stale_profile(self):
-        profile = self.root / ".codex/read-only/change-reviewer.toml"
+        profile = self.root / ".codex/read-only/reviewer.toml"
         profile.write_text('name = "different"', encoding="utf-8")
-        self.assertNotEqual(run_read_only.main(["change-reviewer", "Check"]), 0)
-        self.assertIn("change-reviewer", self.errors.getvalue())
+        self.assertNotEqual(run_read_only.main(["reviewer", "Check"]), 0)
+        self.assertIn("reviewer", self.errors.getvalue())
         self.process.assert_not_called()
 
     def test_other_client_drift_prevents_launch(self):
-        path = self.root / ".claude/agents/domain-tester.md"
+        path = self.root / ".claude/agents/tester.md"
         with path.open("a", encoding="utf-8") as file:
             file.write("Additional instruction.\n")
-        self.assertNotEqual(run_read_only.main(["domain-tester", "Check"]), 0)
-        self.assertIn("domain-tester", self.errors.getvalue())
+        self.assertNotEqual(run_read_only.main(["tester", "Check"]), 0)
+        self.assertIn("tester", self.errors.getvalue())
         self.process.assert_not_called()
 
     def test_writable_alias(self):
-        for filename in ("domain-tester.toml", "renamed.toml"):
+        for filename in ("tester.toml", "renamed.toml"):
             with self.subTest(filename=filename):
                 alias = self.root / ".codex/agents" / filename
-                alias.write_text('name = "domain-tester"', encoding="utf-8")
-                self.assertNotEqual(run_read_only.main(["domain-tester", "Check"]), 0)
+                alias.write_text('name = "tester"', encoding="utf-8")
+                self.assertNotEqual(run_read_only.main(["tester", "Check"]), 0)
                 self.assertIn(alias.stem, self.errors.getvalue())
                 alias.unlink()
         self.process.assert_not_called()
 
     def test_unsupported_cli_fails_without_retry(self):
         self.process.return_value.returncode = 2
-        self.assertEqual(run_read_only.main(["ui-tester", "Check"]), 2)
+        self.assertEqual(run_read_only.main(["tester", "Check"]), 2)
         self.process.assert_called_once()
 
     def test_missing_or_checkout_local_cli(self):
         for path in (None, str(self.root / "codex.exe")):
             with self.subTest(path=path):
                 self.which.return_value = path
-                self.assertNotEqual(run_read_only.main(["ui-tester", "Check"]), 0)
+                self.assertNotEqual(run_read_only.main(["tester", "Check"]), 0)
                 self.assertIn("codex", self.errors.getvalue().lower())
         self.process.assert_not_called()
 
     def test_relative_executable_cannot_change_when_launching_from_project_root(self):
         self.which.return_value = "../bin/codex"
-        self.assertEqual(run_read_only.main(["ui-tester", "Check"]), 0)
+        self.assertEqual(run_read_only.main(["tester", "Check"]), 0)
         self.assertTrue(Path(self.process.call_args.args[0][0]).is_absolute())
 
     def test_missing_profile(self):
-        (self.root / ".codex/read-only/domain-tester.toml").unlink()
-        self.assertNotEqual(run_read_only.main(["domain-tester", "Check"]), 0)
-        self.assertIn("domain-tester", self.errors.getvalue())
+        (self.root / ".codex/read-only/tester.toml").unlink()
+        self.assertNotEqual(run_read_only.main(["tester", "Check"]), 0)
+        self.assertIn("tester", self.errors.getvalue())
         self.process.assert_not_called()
 
 

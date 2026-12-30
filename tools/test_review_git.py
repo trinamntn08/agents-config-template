@@ -73,7 +73,7 @@ class ReviewCommands(unittest.TestCase):
 
 class ReviewHook(unittest.TestCase):
     def setUp(self):
-        role = check_agents.ROOT / ".claude/agents/change-reviewer.md"
+        role = check_agents.ROOT / ".claude/agents/reviewer.md"
         metadata, _ = check_agents.read_frontmatter(role)
         self.command = metadata["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
         self.shell = find_shell()

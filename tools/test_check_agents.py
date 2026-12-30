@@ -143,6 +143,23 @@ class AgentChecks(unittest.TestCase):
         check_agents.check_roles()
         check_agents.check_skills()
 
+    def test_role_and_workflow_contract(self):
+        self.assertEqual(check_agents.ROLES, {"developer", "tester", "reviewer"})
+        self.assertEqual(check_agents.READ_ONLY_ROLES, {"tester", "reviewer"})
+        self.assertEqual(check_agents.SKILL_LINKS, {
+            name: f"{SLUG}-{name}" for name in ("implement", "test", "review", "orchestrate")
+        })
+
+    def test_long_local_guide_warns_but_remains_valid(self):
+        guide = self.root / "AGENTS.md"
+        with guide.open("a", encoding="utf-8") as file:
+            file.write("\n" + "local " * 401 + "\n")
+        original = guide.read_bytes()
+        with patch("sys.stderr", new_callable=io.StringIO) as errors:
+            check_agents.check_config()
+        self.assertRegex(errors.getvalue(), "Warning.*AGENTS.md.*400")
+        self.assertEqual(original, guide.read_bytes())
+
     def test_credential_protection(self):
         settings = self.root / ".claude/settings.json"
         original = settings.read_text(encoding="utf-8")
@@ -159,8 +176,8 @@ class AgentChecks(unittest.TestCase):
             check_agents.check_config()
 
     def test_missing_project_instructions(self):
-        self.replace("docs/agents/project.md", "## domain-tester", "## other")
-        with self.assertRaisesRegex(ValueError, "domain-tester"):
+        self.replace("docs/agents/project.md", "## tester", "## other")
+        with self.assertRaisesRegex(ValueError, "tester"):
             check_agents.check_config()
 
     def test_unknown_project_anchor(self):
@@ -230,53 +247,79 @@ class AgentChecks(unittest.TestCase):
             self.assertIn("missing instruction path: missing.py", errors.getvalue())
 
     def test_missing_role(self):
-        (self.root / ".codex/agents/test-developer.toml").unlink()
-        with self.assertRaisesRegex(ValueError, "Codex.*test-developer"):
+        (self.root / ".codex/agents/developer.toml").unlink()
+        with self.assertRaisesRegex(ValueError, "Codex.*developer"):
             check_agents.check_roles()
 
-    def test_swapped_role_destinations(self):
-        self.swap_destinations("ui-developer.toml", "core-developer.toml")
-        with self.assertRaisesRegex(ValueError, "AGENTS.md.*developer"):
-            check_agents.check_roles()
+    def test_role_cannot_point_to_an_unrelated_skill(self):
+        for role, skill in (("developer", "implement"), ("tester", "test"), ("reviewer", "review")):
+            with self.subTest(role=role):
+                path = self.root / check_agents.codex_path(role)
+                original = path.read_bytes()
+                self.replace(path, f"{SLUG}-{skill}/SKILL.md", f"{SLUG}-orchestrate/SKILL.md")
+                with self.assertRaisesRegex(ValueError, f"{role}.*{skill}"):
+                    check_agents.check_roles()
+                path.write_bytes(original)
+
+    def test_independent_roles_must_decline_their_own_changes(self):
+        for role in ("tester", "reviewer"):
+            with self.subTest(role=role):
+                paths = [self.root / check_agents.codex_path(role)]
+                paths.extend(self.root / directory / f"{role}.md" for directory in check_agents.CLIENTS.values())
+                original = {path: path.read_bytes() for path in paths}
+                for path in paths:
+                    self.replace(path, "Decline if you contributed", "Continue if you contributed")
+                with self.assertRaisesRegex(ValueError, f"{role}.*contributor"):
+                    check_agents.check_roles()
+                for path, data in original.items():
+                    path.write_bytes(data)
+
+    def test_local_copy_cannot_replace_the_shared_review_gate(self):
+        rule = "Never publish while required review is pending."
+        self.replace("AGENTS.md", rule, "")
+        with (self.root / "AGENTS.md").open("a", encoding="utf-8") as file:
+            file.write(f"\n{rule}\n")
+        with self.assertRaisesRegex(ValueError, "AGENTS.md.*pending review"):
+            check_agents.check_skills()
 
     def test_swapped_skill_destinations(self):
-        self.swap_destinations(f"{SLUG}-review-change/SKILL.md",
-                               f"{SLUG}-deliver-feature/SKILL.md")
-        with self.assertRaisesRegex(ValueError, "AGENTS.md.*(review-change|deliver-feature)"):
+        self.swap_destinations(f"{SLUG}-review/SKILL.md",
+                               f"{SLUG}-implement/SKILL.md")
+        with self.assertRaisesRegex(ValueError, "AGENTS.md.*(review|implement)"):
             check_agents.check_skills()
 
     def test_custom_skill_can_link_to_shared_workflow_and_review(self):
-        local = self.root / ".agents/skills" / f"team-{SLUG}-tdd/SKILL.md"
+        local = self.root / ".agents/skills" / f"team-{SLUG}-implement/SKILL.md"
         local.parent.mkdir()
         local.write_text(f"---\nname: {local.parent.name}\n---\n"
                          "[workflow](../../../docs/agents/workflow.md#choose-the-workflow)\n"
-                         f"[review](../{SLUG}-review-change/SKILL.md)", encoding="utf-8")
+                         f"[review](../{SLUG}-review/SKILL.md)", encoding="utf-8")
         check_agents.check_skills()
 
     def test_local_skill_top_level_name_only(self):
         local = self.root / ".claude/skills" / f"local-{SLUG}/SKILL.md"
         local.parent.mkdir()
-        for header in (f"name: >-\n  {SLUG}-tdd", f"'name': |- # command\n  {SLUG}-tdd",
-                       f"  name: {SLUG}-tdd\n# comment\n  description: Test",
-                       f"# comment\n\n  name: >-\n    {SLUG}-tdd\n# comment\n  description: Test",
-                       f"  name: |1-\n   {SLUG}-tdd\n # comment\n  description: Test",
-                       f"name: >-\n  {SLUG}-tdd\n # comment\ndescription: foo",
-                       f"name: |3-\n   {SLUG}-tdd\n  # comment\ndescription: foo",
-                       f"name: >-2\n  {SLUG}-tdd\n # comment",
-                       f"name:\n  >-\n    {SLUG}-tdd\n  # comment",
-                       f"name:\n  # comment\n  {SLUG}-tdd # alias",
-                       f'name: "{SLUG}\\u002dtdd" # alias', f'name:\n  "{SLUG}\\u002dtdd" # alias'):
+        for header in (f"name: >-\n  {SLUG}-implement", f"'name': |- # command\n  {SLUG}-implement",
+                       f"  name: {SLUG}-implement\n# comment\n  description: Test",
+                       f"# comment\n\n  name: >-\n    {SLUG}-implement\n# comment\n  description: Test",
+                       f"  name: |1-\n   {SLUG}-implement\n # comment\n  description: Test",
+                       f"name: >-\n  {SLUG}-implement\n # comment\ndescription: foo",
+                       f"name: |3-\n   {SLUG}-implement\n  # comment\ndescription: foo",
+                       f"name: >-2\n  {SLUG}-implement\n # comment",
+                       f"name:\n  >-\n    {SLUG}-implement\n  # comment",
+                       f"name:\n  # comment\n  {SLUG}-implement # alias",
+                       f'name: "{SLUG}\\u002dimplement" # alias', f'name:\n  "{SLUG}\\u002dimplement" # alias'):
             with self.subTest(header=header):
                 local.write_text(f"---\n{header}\n---\nLocal skill.\n", encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "duplicate"):
                     check_agents.check_skills()
-        local.write_text(f'---\nname: local-{SLUG}\nmetadata:\n  name: {SLUG}-tdd\n---\n', encoding="utf-8")
+        local.write_text(f'---\nname: local-{SLUG}\nmetadata:\n  name: {SLUG}-implement\n---\n', encoding="utf-8")
         check_agents.check_skills()
-        local.write_text(f"---\n# comment\n  description: |\n    name: {SLUG}-tdd\n"
+        local.write_text(f"---\n# comment\n  description: |\n    name: {SLUG}-implement\n"
                          f"  name: local-{SLUG}\n---\n", encoding="utf-8")
         check_agents.check_skills()
         # Inside a literal scalar, an equally indented hash belongs to the value.
-        local.write_text(f"---\nname: |2-\n  {SLUG}-tdd\n  # suffix\n---\n", encoding="utf-8")
+        local.write_text(f"---\nname: |2-\n  {SLUG}-implement\n  # suffix\n---\n", encoding="utf-8")
         check_agents.check_skills()
 
     def test_local_skill_name_escapes(self):
@@ -286,7 +329,7 @@ class AgentChecks(unittest.TestCase):
             with self.subTest(escape=escape):
                 skill.write_text(f'---\nname: "local{escape}sample"\n---\n', encoding="utf-8")
                 check_agents.check_skills()
-                skill.write_text(f'---\nname: "{SLUG}{escape}tdd"\n---\n', encoding="utf-8")
+                skill.write_text(f'---\nname: "{SLUG}{escape}implement"\n---\n', encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "duplicate"):
                     check_agents.check_skills()
         for value in (r'"invalid\xzz"', r'"invalid\UFFFFFFFF"', '"unclosed', "*alias", "!!str team", ""):
@@ -304,6 +347,8 @@ class AgentChecks(unittest.TestCase):
                                 "[owner](../../../AGENTS.md#repository-map). For each feature or fix, assign one builder"),
             "orchestrate": ("# Coordinate Service work", "For planning, review or testing alone, stay read-only "
                             "and return the requested plan, findings or evidence. Skip implementation and publication."),
+            "review-change": ("# Review a Service change", "1. Use a separate [read-only assignment]"
+                              "(../../../docs/agents/workflow.md#read-only-assignments)."),
         }
         for command, (title, excerpt) in examples.items():
             with self.subTest(command=command):
@@ -317,23 +362,33 @@ class AgentChecks(unittest.TestCase):
                 finally:
                     skill.unlink()
 
+    def test_retired_skill_names_cannot_be_reintroduced_as_aliases(self):
+        skill = self.root / ".agents/skills/extra/SKILL.md"
+        skill.parent.mkdir()
+        for suffix in ("tdd", "deliver-feature", "review-change"):
+            with self.subTest(suffix=suffix):
+                skill.write_text(f"---\nname: {SLUG}-{suffix}\n---\nLocal\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "retired"):
+                    check_agents.check_local_skill(skill)
+
     def test_custom_skills_do_not_mask_missing_or_duplicate_managed_skills(self):
         for directory in (".agents/skills", ".claude/skills"):
-            local = self.root / directory / f"team-{SLUG}-tdd/SKILL.md"
+            local = self.root / directory / f"team-{SLUG}-implement/SKILL.md"
             local.parent.mkdir()
             local.write_text(f"---\nname: {local.parent.name}\n---\n\nSee [rules](../../../AGENTS.md).",
                              encoding="utf-8")
             check_agents.check_skills()
-            for entry in (f"name: {SLUG}-tdd", f"\"name\": '{SLUG}-tdd'", f"'name': \"{SLUG}-tdd\" # alias"):
+            for entry in (f"name: {SLUG}-implement", f"\"name\": '{SLUG}-implement'",
+                          f"'name': \"{SLUG}-implement\" # alias"):
                 local.write_text(f"---\n{entry}\n---\n", encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "duplicate"):
                     check_agents.check_skills()
             local.unlink()
-            managed = self.root / directory / f"{SLUG}-tdd/SKILL.md"
-            old = self.root / directory / f"old-{SLUG}-tdd/SKILL.md"
+            managed = self.root / directory / f"{SLUG}-implement/SKILL.md"
+            old = self.root / directory / f"old-{SLUG}-implement/SKILL.md"
             old.parent.mkdir()
             copy = managed.read_text(encoding="utf-8").replace(f"../{SLUG}-", f"../old-{SLUG}-")
-            old.write_text(copy.replace(f'name: "{SLUG}-tdd"', f'name: "old-{SLUG}-tdd"'), encoding="utf-8")
+            old.write_text(copy.replace(f'name: "{SLUG}-implement"', f'name: "old-{SLUG}-implement"'), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "stale"):
                 check_agents.check_skills()
             old.unlink()
@@ -361,46 +416,49 @@ class AgentChecks(unittest.TestCase):
 
     def test_orchestration_missing_role(self):
         self.replace(f".agents/skills/{SLUG}-orchestrate/SKILL.md",
-                     "`ui-tester`", "`viewport-tester`")
-        with self.assertRaisesRegex(ValueError, "orchestrate.*ui-tester"):
-            check_agents.check_skills()
-
-    def test_orchestration_missing_tdd_link(self):
-        self.replace(f".agents/skills/{SLUG}-orchestrate/SKILL.md",
-                     f"[TDD](../{SLUG}-tdd/SKILL.md)", f"(../{SLUG}-tdd/SKILL.md)")
-        with self.assertRaisesRegex(ValueError, "orchestrate.*TDD"):
+                     "`tester`", "`viewport-tester`")
+        with self.assertRaisesRegex(ValueError, "orchestrate.*tester"):
             check_agents.check_skills()
 
     def test_role_only_in_example(self):
         self.move_to_example(f".agents/skills/{SLUG}-orchestrate/SKILL.md",
-                             "`ui-tester`", "`viewport-tester`")
-        with self.assertRaisesRegex(ValueError, "orchestrate.*ui-tester"):
+                             "`tester`", "`viewport-tester`")
+        with self.assertRaisesRegex(ValueError, "orchestrate.*tester"):
             check_agents.check_skills()
 
-    def test_tdd_link_only_in_example(self):
-        self.move_to_example(f".agents/skills/{SLUG}-orchestrate/SKILL.md",
-                             f"[TDD](../{SLUG}-tdd/SKILL.md)",
-                             f"[TDD](../{SLUG}-deliver-feature/SKILL.md)")
-        with self.assertRaisesRegex(ValueError, "orchestrate.*TDD"):
-            check_agents.check_skills()
+    def test_implementation_requires_a_test_first_cycle(self):
+        skill = f".agents/skills/{SLUG}-implement/SKILL.md"
+        original = (self.root / skill).read_text(encoding="utf-8")
+        for old, new in (("## Red", "## Green"), ("## Green", "## Other"), ("## Refactor", "## Other")):
+            with self.subTest(old=old):
+                self.move_to_example(skill, old, new)
+                with self.assertRaisesRegex(ValueError, "implement.*test-first"):
+                    check_agents.check_skills()
+                (self.root / skill).write_text(original, encoding="utf-8")
+        for red in ("", "Check for test failure after implementing the change."):
+            with self.subTest(red=red):
+                changed = original.partition("## Red")[0] + f"## Red\n{red}\n## Green" + original.partition("## Green")[2]
+                (self.root / skill).write_text(changed, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "implement.*test-first"):
+                    check_agents.check_skills()
 
     def test_instructions_differ(self):
-        with (self.root / ".claude/agents/ui-developer.md").open("a", encoding="utf-8") as file:
+        with (self.root / ".claude/agents/developer.md").open("a", encoding="utf-8") as file:
             file.write("\nLocal instruction drift.\n")
-        with self.assertRaisesRegex(ValueError, "ui-developer.md.*instructions"):
+        with self.assertRaisesRegex(ValueError, "developer.md.*instructions"):
             check_agents.check_roles()
 
     def test_codex_permissions_override(self):
-        with (self.root / ".codex/read-only/change-reviewer.toml").open("a", encoding="utf-8") as file:
+        with (self.root / ".codex/read-only/reviewer.toml").open("a", encoding="utf-8") as file:
             file.write('\nsandbox_mode = "workspace-write"\n')
-        with self.assertRaisesRegex(ValueError, "change-reviewer.toml"):
+        with self.assertRaisesRegex(ValueError, "reviewer.toml"):
             check_agents.check_roles()
 
     def test_codex_wrong_instruction_type(self):
-        path = self.root / ".codex/agents/ui-developer.toml"
+        path = self.root / ".codex/agents/developer.toml"
         header = path.read_text(encoding="utf-8").split("developer_instructions =")[0]
         path.write_text(header + "developer_instructions = 7\n", encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "ui-developer.toml.*developer_instructions"):
+        with self.assertRaisesRegex(ValueError, "developer.toml.*developer_instructions"):
             check_agents.check_roles()
 
     def test_codex_readers_are_separate(self):
@@ -421,11 +479,11 @@ class AgentChecks(unittest.TestCase):
     def test_nested_alias(self):
         for folder in (Path(".codex/agents"), *check_agents.CLIENTS.values()):
             with self.subTest(folder=folder):
-                source = next((self.root / folder).glob("ui-developer.*"))
+                source = next((self.root / folder).glob("developer.*"))
                 alias = source.parent / "other" / source.name
                 alias.parent.mkdir()
                 shutil.copyfile(source, alias)
-                with self.assertRaisesRegex(ValueError, "other/ui-developer"):
+                with self.assertRaisesRegex(ValueError, "other/developer"):
                     check_agents.check_roles()
                 alias.unlink()
 
@@ -434,17 +492,19 @@ class AgentChecks(unittest.TestCase):
         agents = plugin / "agents"
         agents.mkdir(parents=True)
         (plugin / "plugin.json").write_text('{"name":"previous","version":"0.1.0"}', encoding="utf-8")
-        definition = ('---\nname: "change-reviewer"\ndescription: "Review"\n'
+        definition = ('---\nname: "reviewer"\ndescription: "Review"\n'
                       'subagent: true\ntools: ["read_file","run_command"]\n---\n\nReview.\n')
-        (agents / "other.md").write_text(definition.replace("change-reviewer", "other"), encoding="utf-8")
+        (agents / "other.md").write_text(definition.replace("reviewer", "other"), encoding="utf-8")
         check_agents.check_roles()
-        for filename in ("change-reviewer.md", "renamed.md"):
-            with self.subTest(filename=filename):
-                old = agents / filename
-                old.write_text(definition, encoding="utf-8")
-                with self.assertRaisesRegex(ValueError, "previous.*" + filename):
-                    check_agents.check_roles()
-                old.unlink()
+        for name in ("reviewer", "tester", "change-reviewer", "domain-tester", "ui-tester",
+                     "graph-tester", "workspace-tester"):
+            for filename in (f"{name}.md", "renamed.md"):
+                with self.subTest(role=name, filename=filename):
+                    old = agents / filename
+                    old.write_text(definition.replace("reviewer", name), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "previous.*" + filename):
+                        check_agents.check_roles()
+                    old.unlink()
 
     def test_claude_readers_cannot_edit(self):
         for name in check_agents.READ_ONLY_ROLES:
@@ -472,29 +532,29 @@ class AgentChecks(unittest.TestCase):
 
     def test_no_extra_reader_metadata(self):
         for directory in check_agents.CLIENTS.values():
-            path = directory / "change-reviewer.md"
+            path = directory / "reviewer.md"
             original = (self.root / path).read_bytes()
             with self.subTest(directory=directory):
                 self.replace(path, "tools:", 'mcpServers: ["extra"]\ntools:')
-                with self.assertRaisesRegex(ValueError, "change-reviewer.md.*metadata"):
+                with self.assertRaisesRegex(ValueError, "reviewer.md.*metadata"):
                     check_agents.check_roles()
             (self.root / path).write_bytes(original)
 
     def test_no_implicit_antigravity_tools(self):
-        self.replace(f".agents/plugins/{SLUG}/agents/domain-tester.md",
+        self.replace(f".agents/plugins/{SLUG}/agents/tester.md",
                      "excludeDefaultComponents: true", "excludeDefaultComponents: false")
-        with self.assertRaisesRegex(ValueError, "domain-tester.md.*default"):
+        with self.assertRaisesRegex(ValueError, "tester.md.*default"):
             check_agents.check_roles()
 
-    def test_domain_tester_rejects_write_tool(self):
-        self.replace(f".agents/plugins/{SLUG}/agents/domain-tester.md", '"read_file"', '"read_file","write_file"')
-        with self.assertRaisesRegex(ValueError, "domain-tester.md.*tools"):
+    def test_tester_rejects_write_tool(self):
+        self.replace(f".agents/plugins/{SLUG}/agents/tester.md", '"read_file"', '"read_file","write_file"')
+        with self.assertRaisesRegex(ValueError, "tester.md.*tools"):
             check_agents.check_roles()
 
-    def test_ui_tester_rejects_edit_tool(self):
-        self.replace(f".agents/plugins/{SLUG}/agents/ui-tester.md",
+    def test_tester_rejects_edit_tool(self):
+        self.replace(f".agents/plugins/{SLUG}/agents/tester.md",
                      '"read_file"', '"read_file","edit_file"')
-        with self.assertRaisesRegex(ValueError, "ui-tester.md.*tools"):
+        with self.assertRaisesRegex(ValueError, "tester.md.*tools"):
             check_agents.check_roles()
 
 

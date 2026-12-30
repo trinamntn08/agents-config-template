@@ -13,7 +13,7 @@ Limit write access to the template to trusted release maintainers. The workflow 
 
 ## Preview and publish
 
-Projects pinned to 1.x need a [one-time manual update](../tools/agent_config/README.md#rename-the-developer-roles) to adopt the developer names. After tagging the release, merge the migration in each affected project before previewing distribution. Otherwise the old profiles block preparation.
+Before distributing 3.x, [upgrade pinned 2.x projects](../tools/agent_config/README.md#upgrade-from-2x) individually using the reviewed release tag. The six old roles collapse into three and project-owned instructions need manual edits. Automated distribution resumes after the migration lands in each project.
 
 1. Review the [changes](../CHANGELOG.md), [snapshot list](../tools/agent_config/verify.py), [generated files](../tools/agent_config/generate.py) and [target list](../tools/agent_config/targets.toml). Run the [configuration checks](../README.md#check-the-configuration). Push the reviewed release branch and merge it into `main`. Push an annotated tag on the merged commit that matches [VERSION](../tools/agent_config/VERSION).
 2. From **Actions → Distribute agent release → Run workflow**, select `main`, enter the tag, leave **Preview only** checked and use `all` or one repository name such as `SmartScene`. The legacy selector `both` means all enabled projects for the selected tag. Inspect the file lists for public projects and the changed file count for SmartScene in the run summary. For the full diff, [apply locally](../tools/agent_config/README.md#compare-and-update-projects) in disposable copies. Check that the release is suitable for public distribution.

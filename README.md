@@ -1,56 +1,19 @@
 # Agent configuration template
 
-One configuration for **Codex**, **Claude Code** and **Antigravity**. Six agent roles and four shared skills.
+One configuration for **Codex**, **Claude Code** and **Antigravity**. The primary agent implements routine changes directly. Three optional roles provide extra capacity, independent trials and review.
 
-## What you can do
+## Choose a workflow
 
-- [Build a feature or fix a bug](.agents/skills/project-deliver-feature/SKILL.md) with one developer and focused tests.
-- [Coordinate parallel work](.agents/skills/project-orchestrate/SKILL.md) across UI, application logic and shared tests.
-- [Write a failing test](.agents/skills/project-tdd/SKILL.md) before implementing a change.
-- [Request an independent review](.agents/skills/project-review-change/SKILL.md) of the diff, test results and compatibility risks.
-- [Track time and token usage](docs/agents/workflow.md#report-task-usage) per agent and task.
+| Request | Skill | Who gets involved |
+| --- | --- | --- |
+| Fix a private counting error | [Implement](.agents/skills/project-implement/SKILL.md) | The primary agent reproduces the failure, fixes it and reruns the test. |
+| Investigate uncertain keyboard focus | [Test](.agents/skills/project-test/SKILL.md) | An independent `tester` designs trials. The primary agent operates the UI. |
+| Change a permission rule | [Review](.agents/skills/project-review/SKILL.md) | A separate `reviewer` checks the final diff and evidence. |
+| Split substantial interface and storage work | [Orchestrate](.agents/skills/project-orchestrate/SKILL.md) | A `developer` can own a separate part when coordination pays off. |
 
-## How the agents work together
+[Review triggers](AGENTS.md#working-rules) and [behavioral uncertainty](docs/agents/workflow.md#exploratory-testing) are independent. A migration with uncertain recovery calls for both a tester and a reviewer. Both use [restricted sessions](docs/agents/workflow.md#read-only-assignments). Only the primary agent delegates, integrates and performs authorized Git writes.
 
-```mermaid
-flowchart LR
-    accTitle: How the orchestrator assigns work
-    accDescr: The primary agent assigns implementation and tests to ui-developer, core-developer and test-developer. It assigns independent read-only checks to ui-tester, domain-tester and change-reviewer.
-    O(["<b>Orchestrator</b><br/>Primary agent"])
-
-    subgraph DEV ["🛠️ Development"]
-        direction TB
-        UI["<b>ui-developer</b><br/>Interface & accessibility"]
-        CORE["<b>core-developer</b><br/>Logic, APIs & storage"]
-        TEST["<b>test-developer</b><br/>Acceptance tests"]
-    end
-
-    subgraph QA ["🔍 Verification & Review"]
-        direction TB
-        UIT["<b>ui-tester</b><br/>User experience"]
-        DOMAIN["<b>domain-tester</b><br/>Business rules & data"]
-        REVIEW["<b>change-reviewer</b><br/>Code & test evidence"]
-    end
-
-    O --> UI
-    O --> CORE
-    O --> TEST
-    O --> UIT
-    O --> DOMAIN
-    O --> REVIEW
-
-    classDef primary fill:#1e40af,stroke:#60a5fa,color:#fff,stroke-width:2px
-    classDef developer fill:#14532d,stroke:#4ade80,color:#fff
-    classDef reviewer fill:#581c87,stroke:#c084fc,color:#fff
-
-    class O primary
-    class UI,CORE,TEST developer
-    class UIT,DOMAIN,REVIEW reviewer
-```
-
-- 🔵 **Orchestrator** — Assigns work, integrates changes and manages Git operations.
-- 🟢 **Developers** — Implement changes and write tests.
-- 🟣 **Testers and reviewer** — Check behavior and review changes with read-only access.
+Read the specialist guides as needed for [UI and accessibility](docs/agents/ui.md), [data and recovery](docs/agents/data.md) or [tests and fixtures](docs/agents/testing.md).
 
 ## Start a project
 
@@ -62,7 +25,7 @@ flowchart LR
 
 - Set the project name in [project.toml](docs/agents/project.toml). Keep `slug = "project"` for the default skill names.
 - Review [Git exclusions](tools/agent_config/README.md#protect-local-files) before staging files. The checker flags tracked credentials by path and leaves them for manual review.
-- Add build and test commands and Git rules outside the shared section in [AGENTS.md](AGENTS.md).
+- Keep [AGENTS.md](AGENTS.md) near 250–400 words. Put local rules outside the shared markers and detailed commands in [project guidance](docs/agents/project.md).
 - Set [role responsibilities](docs/agents/project.md) and, for C++ projects, [formatting rules](tools/agent_config/README.md#format-c-code).
 - After changing the profile, run `python tools/agent_config/generate.py` to sync all three clients. Start a fresh session.
 
@@ -81,7 +44,11 @@ git diff --check
 
 To measure the cost of a Codex task report, run `python -B tools/benchmark_agent_usage.py` in the template. The benchmark uses synthetic sessions, checks token counts and worker attribution, and reports the median of three runs for each history size.
 
+See [task usage](docs/agents/workflow.md#report-task-usage) for per-agent reporting and the [delegation benchmark](docs/agents/benchmark.md) for a comparison of the root instructions.
+
 ## Manage updates
+
+- [Migrate an existing 2.x project](tools/agent_config/README.md#upgrade-from-2x) before resuming automatic updates.
 
 - [Verify a pinned release offline](tools/agent_config/README.md#update-a-checkout).
 - [Preview and apply updates](tools/agent_config/README.md#compare-and-update-projects) across projects.
