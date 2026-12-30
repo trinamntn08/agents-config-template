@@ -1,6 +1,8 @@
-# Agent configuration releases
+# Agent configuration history
 
-## 3.0.0 (unreleased)
+## 0.0.1 (WIP)
+
+- Rename the unreleased 3.0.0 candidate. Use reviewed commit pins for WIP updates and reserve stable distribution for official releases.
 
 - Let the primary agent implement routine changes directly. Delegate to a developer when useful, a tester for unresolved behavior and a reviewer for consequential changes.
 - Replace six specialist profiles with three roles. Use implement, test, review and orchestrate with on-demand references. Implementation includes test-first development.
@@ -11,7 +13,7 @@
 - Keep work on a dedicated task branch. Report usage only for multi-agent work, benchmarks or on request.
 - Refuse Git arguments that name a path denied by a `Read` rule in read-only Claude roles.
 - Find the Claude session log when a session started outside the project root. Accept short Windows names for the target registry.
-- List the pinned files and project-specific generated paths in the release lock, both covered by its digest. Later 3.x releases can add shared paths without replacing a project file there. They list retired paths for manual removal before applying. Four-field 3.0.0 preview locks require [manual recovery](tools/agent_config/README.md#recover-a-preview-installation).
+- List the pinned files and project-specific generated paths in the release lock, both covered by its digest. Later snapshots can add shared paths without replacing a project file there. They list retired paths for manual removal before applying. Four-field 3.0.0 preview locks require [manual recovery](tools/agent_config/README.md#recover-a-preview-installation).
 
 ## 2.0.0
 

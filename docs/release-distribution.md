@@ -1,5 +1,7 @@
 # Release distribution
 
+**WIP snapshots** (`v0.0.x`) use [local sync](../tools/agent_config/README.md#compare-and-update-projects) from a reviewed commit and separate project PRs. Skip tagging, GitHub Releases and the distribution workflow. When returning to stable releases, migrate each untagged pin locally to the first compatible tagged snapshot before using automated updates.
+
 A stable GitHub Release in the source repository proposes updates to the enabled projects in [targets.toml](../tools/agent_config/targets.toml). The [workflow](../.github/workflows/distribute-release.yml) runs in `trinamntn08/agents-config-template` with either public or private visibility. It uses one job per project. A failure in one job leaves the others free to finish. A tag push alone, a draft or a prerelease does not publish an update.
 
 ## One-time setup
@@ -15,7 +17,7 @@ Limit write access to the template to trusted release maintainers. The workflow 
 
 Projects on 1.x first need the [2.0.0 migration instructions](https://github.com/trinamntn08/agents-config-template/blob/67a3080d921906adf85046abc18806131eeb0768/tools/agent_config/README.md#rename-the-developer-roles) and a clean template checkout at that same commit. Verify this intermediate installation locally. Automated distribution requires tagged releases and cannot perform the two manual upgrades.
 
-Before distributing 3.x, [upgrade pinned 2.x projects](../tools/agent_config/README.md#upgrade-from-2x) individually using the reviewed release tag. The six old roles collapse into three and project-owned instructions need manual edits. Automated distribution resumes after the migration lands in each project. Distribution never deletes files. Preparation fails for a release that retires managed paths. [Update those projects locally](../tools/agent_config/README.md#compare-and-update-projects) instead.
+[Upgrade pinned 2.x projects](../tools/agent_config/README.md#upgrade-from-2x) individually using the reviewed template commit. The six old roles collapse into three and project-owned instructions need manual edits. Distribution never deletes files. Preparation fails for a release that retires managed paths. [Update those projects locally](../tools/agent_config/README.md#compare-and-update-projects) instead.
 
 1. Review the [changes](../CHANGELOG.md), [snapshot list](../tools/agent_config/verify.py), [generated files](../tools/agent_config/generate.py) and [target list](../tools/agent_config/targets.toml). Run the [configuration checks](../README.md#check-the-configuration). Push the reviewed release branch and merge it into `main`. Push an annotated tag on the merged commit that matches [VERSION](../tools/agent_config/VERSION).
 2. From **Actions → Distribute agent release → Run workflow**, select `main`, enter the tag, leave **Preview only** checked and use `all` or one repository name such as `SmartScene`. The legacy selector `both` means all enabled projects for the selected tag. Inspect the file lists for public projects and the changed file count for SmartScene in the run summary. For the full diff, [apply locally](../tools/agent_config/README.md#compare-and-update-projects) in disposable copies. Check that the release is suitable for public distribution.

@@ -2,6 +2,6 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "project",
   "displayName": "Project agents",
-  "version": "3.0.0",
+  "version": "0.0.1",
   "description": "A developer, a read-only tester and an independent read-only reviewer."
 }

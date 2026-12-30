@@ -157,9 +157,11 @@ def installed_paths(root, args, extra):
     if lock.resolve() != lock or (lock.exists() and lock.stat().st_nlink > 1):
         raise ValueError(f"Refusing redirected lock: {lock}")
     pin = tomllib.loads(lock.read_text(encoding="utf-8")) if lock.exists() else None
-    target = extra[verify.VERSION].split(".")[0]
+    version = extra[verify.VERSION].strip()
+    target = version.split(".")[0]
+    wip = version.startswith("0.0.")
     if pin is not None:
-        # Releases from 3.0.0 also list their files and outputs. check_installed_pin validates both lists.
+        # Inventory pins also list their files and outputs. check_installed_pin validates both lists.
         text = {key: value for key, value in pin.items() if key not in ("files", "outputs")}
         if (set(text) != {"source", "version", "commit", "sha256"} or pin["source"] != verify.SOURCE
                 or not all(isinstance(value, str) for value in text.values())
@@ -168,20 +170,20 @@ def installed_paths(root, args, extra):
                 or not re.fullmatch(r"[a-f0-9]{64}", pin["sha256"])):
             raise ValueError(f"{root}: invalid release pin in {verify.LOCK}")
         source = pin["version"].split(".")[0]
-        if source != target and (source, target) != ("2", "3"):
+        if source == "2" and (target == "3" or wip):
+            return migrate_v2.preview(sys.modules[__name__], root, args, pin)
+        # The unreleased 3.0.0 inventory uses the same format as the renamed WIP series.
+        if source != target and not (wip and pin["version"] == "3.0.0"):
             raise ValueError(f"{root}: unsupported upgrade from pinned v{source} to v{target}")
-    if pin is None or source == target:
-        if args.migrate_v2:
-            raise ValueError("--migrate-v2 requires a pinned v2 project and a v3 template")
-        if pin is None:
-            return {"AGENTS.md"}
-        if pin["version"] == "3.0.0" and "files" not in pin and "outputs" not in pin:
-            raise ValueError(f"{root}: invalid release pin from 3.0.0 preview. "
-                             "Follow Recover a preview installation in the template tools/agent_config/README.md")
-        check_installed_pin(root, pin)
-        return {*pin["files"], *pin["outputs"], verify.LOCK}
-    # The one-time 2.x upgrade has its own module. It uses the Git helpers above.
-    return migrate_v2.preview(sys.modules[__name__], root, args, pin)
+    if args.migrate_v2:
+        raise ValueError("--migrate-v2 requires a pinned v2 project and a compatible template")
+    if pin is None:
+        return {"AGENTS.md"}
+    if pin["version"] == "3.0.0" and "files" not in pin and "outputs" not in pin:
+        raise ValueError(f"{root}: invalid release pin from 3.0.0 preview. "
+                         "Follow Recover a preview installation in the template tools/agent_config/README.md")
+    check_installed_pin(root, pin)
+    return {*pin["files"], *pin["outputs"], verify.LOCK}
 
 
 def main():
@@ -190,7 +192,7 @@ def main():
     mode.add_argument("--dry-run", action="store_true", help="List changes without writing")
     mode.add_argument("--apply", action="store_true", help="Update the listed projects")
     mode.add_argument("--check", action="store_true", help="Fail on differences without writing")
-    parser.add_argument("--migrate-v2", action="store_true", help="Allow a manually prepared v2 to v3 update")
+    parser.add_argument("--migrate-v2", action="store_true", help="Allow a manually prepared upgrade from v2")
     parser.add_argument("projects", nargs="+", type=Path)
     args = parser.parse_args()
     if args.migrate_v2 and not args.apply:

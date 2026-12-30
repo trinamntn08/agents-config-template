@@ -108,10 +108,10 @@ Work on a clean branch and review any existing setup before the first sync. Init
 
 ## Upgrade from 2.x
 
-Use a separate clean branch of the adopting project. Keep its existing release pinned until ready. The 3.x template changes role and skill names, so normal distribution cannot perform this upgrade. For 1.x projects, first use a clean checkout of commit `67a3080` and follow its [2.0.0 developer renames](https://github.com/trinamntn08/agents-config-template/blob/67a3080d921906adf85046abc18806131eeb0768/tools/agent_config/README.md#rename-the-developer-roles). Commit and verify that intermediate upgrade before continuing.
+Use a separate clean branch of the adopting project. Keep its existing release pinned until ready. The three-role template changes role and skill names, so normal distribution cannot perform this upgrade. For 1.x projects, first use a clean checkout of commit `67a3080` and follow its [2.0.0 developer renames](https://github.com/trinamntn08/agents-config-template/blob/67a3080d921906adf85046abc18806131eeb0768/tools/agent_config/README.md#rename-the-developer-roles). Commit and verify that intermediate upgrade before continuing.
 
 1. In the project, verify the existing pin with `python -B tools/agent_config/verify.py`. Check [Git protection](#protect-local-files) and resolve missing exclusions before upgrading. Record the starting commit.
-2. From the clean, committed 3.x template run `python -B tools/agent_config/sync.py --dry-run ../project`. Inspect the proposed retirements. Preserve any custom files that conflict with new names in a separate change. Do not edit the installed snapshot.
+2. From the clean, committed three-role template run `python -B tools/agent_config/sync.py --dry-run ../project`. Inspect the proposed retirements. Preserve any custom files that conflict with new names in a separate change. Do not edit the installed snapshot.
 3. In the project, use `git rm -- <reviewed-paths>` only for the listed obsolete files. For the standard 2.0.0 snapshot this covers 18 client profiles, six rendered skills and three skill templates. Keep the existing orchestrate skill. Leave the retirements staged and all other files clean.
 4. From the template, repeat the preview and inspect the pending outputs. Run `python -B tools/agent_config/sync.py --apply --migrate-v2 ../project`. Sync does not remove files or rewrite project-owned headings.
 5. Update the project's own instructions, setup guides, examples, plugin description and saved prompts using the table. Preserve local settings and keep the existing slug. Merge relevant guidance under the three role headings in [project.md](../../docs/agents/project.md).
@@ -163,7 +163,11 @@ Set `slug = "inventory"` in the profile and `"name": "inventory"` in the moved p
 
 ## Compare and update projects
 
-Only maintainers with template access need this step. Use a clean checkout of the reviewed release in the private repository. Run these commands from its root, substituting the actual paths of one or more initialized projects.
+Use a clean checkout of the reviewed template commit on `main`. For WIP updates, increment only the patch number (`v0.0.1`, `v0.0.2`, …). Template maintainers update [VERSION](VERSION), the template plugin version and the changelog together before review. Store the number without `v` in files. Do not tag or publish these snapshots.
+
+A verified 3.0.0 installation with file and output lists can sync directly to the WIP series. For a four-field lock, follow [preview recovery](#recover-a-preview-installation). Update the project-owned plugin version alongside the pin and keep application versions independent.
+
+Only maintainers with template access need the following commands. Run them from the template root, substituting the actual paths of one or more initialized projects.
 
 ```sh
 python -B tools/agent_config/sync.py --dry-run ../SmartFlow-Sandbox ../SmartSmash

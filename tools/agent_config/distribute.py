@@ -45,7 +45,8 @@ def tagged(tag):
 
 
 def validate_release(tag):
-    version(tag)
+    if version(tag)[:2] == (0, 0):
+        raise ValueError("WIP snapshots require local sync from a reviewed commit")
     head = sync.revision(ROOT)
     if tagged(tag) != head:
         raise ValueError("Release tag must point to template HEAD")

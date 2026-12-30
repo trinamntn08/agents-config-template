@@ -1,4 +1,4 @@
-"""Check a pinned 2.x project before its one-time upgrade to 3.x.
+"""Check a pinned 2.x project before its one-time upgrade to three roles.
 
 This module is private to the template, like sync.py, which passes itself in for the Git helpers. Delete this
 module, its call in sync.py and the v2 tests once every registered project has migrated.
@@ -105,7 +105,7 @@ def preview(sync, root, args, pin):
         if entry and (entry[:3] != "D  " or entry[3:] not in old):
             raise ValueError(f"{root}: local changes in {entry[3:]}. Start from a clean branch.")
     before = check_v2(sync, root, pin, profile, old)
-    # Derive additions from the target release so later 3.x releases get the same protection.
+    # Derive additions from the target release so future snapshots get the same protection.
     managed = verify.SNAPSHOT | set(verify.outputs(root, allow_retired=True))
     sync.reject_collisions(root, managed - before)
     remaining = sync.present(root, old)
