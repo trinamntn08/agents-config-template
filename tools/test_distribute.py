@@ -193,6 +193,10 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(git(self.source, "status", "--porcelain"), "")
         self.cli("targets", project="both", error=TARGETS)
 
+    def test_wip_snapshots_cannot_be_distributed_as_stable(self):
+        for tag in ("v0.0.1", "v0.0.2"):
+            self.cli("targets", tag=tag, error="WIP")
+
     def test_require_exact_stable_main_release(self):
         for tag in ("v1.1.0-rc.1", "v01.1.0", "v1.1.0\n"):
             self.cli("targets", tag=tag, error="stable")

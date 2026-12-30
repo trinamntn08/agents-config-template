@@ -50,10 +50,11 @@ See [task usage](docs/agents/workflow.md#report-task-usage) for per-agent report
 
 ## Manage updates
 
-- [Migrate an existing 2.x project](tools/agent_config/README.md#upgrade-from-2x) before resuming automatic updates.
+**v0.0.1 is a work in progress.** Pin the reviewed commit on `main`. Each new shared snapshot increments the patch number (`v0.0.2`, `v0.0.3`, …). Keep these snapshots untagged and use a separate reviewed pull request for each adopting project.
 
+- [Migrate an existing 2.x project](tools/agent_config/README.md#upgrade-from-2x) once.
 - [Verify a pinned release offline](tools/agent_config/README.md#update-a-checkout).
 - [Preview and apply updates](tools/agent_config/README.md#compare-and-update-projects) across projects.
-- [Distribute releases](docs/release-distribution.md) through pull requests.
+- [Distribute future stable releases](docs/release-distribution.md) through pull requests.
 
 [Changelog](CHANGELOG.md) · [Credits and notices](docs/provenance.md)

@@ -82,11 +82,30 @@ class SyncTests(unittest.TestCase):
     def sync(self, *args, success=True):
         return self.cli(self.source / CONFIG / "sync.py", *args, success=success)
 
+    def set_version(self, version):
+        path = self.source / CONFIG / "VERSION"
+        if path.read_text().strip() != version:
+            path.write_bytes(f"{version}\n".encode())
+            commit(self.source)
+
+    def test_wip_template_metadata(self):
+        version = (Path(__file__).parent / "agent_config/VERSION").read_text().strip()
+        plugin = Path(__file__).parents[1] / ".agents/plugins/project/plugin.json"
+        self.assertRegex(version, r"^0\.0\.[1-9][0-9]*$")
+        self.assertEqual(json.loads(plugin.read_text(encoding="utf-8"))["version"], version)
+
+    def test_wip_rename_and_next_patch(self):
+        for version in ("3.0.0", "0.0.1", "0.0.2"):
+            self.set_version(version)
+            self.sync("--apply", self.first)
+            commit(self.first)
+            self.sync("--check", self.first)
+            self.cli(self.first / CONFIG / "verify.py")
+            self.assertEqual(tomllib.loads((self.first / LOCK).read_text())["version"], version)
+
     def legacy_project(self):
         # Pin the v2 inventory independently of the current generator.
-        (self.source / CONFIG / "VERSION").write_bytes(b"3.0.0\n")
-        git(self.source, "add", ".")
-        git(self.source, "commit", "--allow-empty", "-qm", "v3")
+        self.set_version("0.0.1")
         names = []
         definitions = []
         for role in ("ui-developer", "core-developer", "test-developer",
@@ -157,8 +176,8 @@ class SyncTests(unittest.TestCase):
         with (self.source / CONFIG / "roles.toml").open("ab") as roles:
             roles.write(b'\n[auditor]\ndescription = "Audit {{project}}."\ninstructions = "Read guidance."\n')
         version = self.source / CONFIG / "VERSION"
-        major, minor, _ = version.read_text(encoding="utf-8").split(".")
-        version.write_bytes(f"{major}.{int(minor) + 1}.0\n".encode())
+        major, minor, patch = version.read_text(encoding="utf-8").split(".")
+        version.write_bytes(f"{major}.{minor}.{int(patch) + 1}\n".encode())
         sources = {CONFIG + "/files/docs/agents/security.md.in": b"# Security in {{project}}\n",
                    CONFIG + "/skills/audit.md": b'---\nname: "{{slug}}-audit"\ndescription: "Audit."\n---\n\n# Audit\n',
                    "tools/audit.py": b'"""Audit."""\n'}
@@ -253,7 +272,7 @@ class SyncTests(unittest.TestCase):
     def test_bad_pins_cannot_bypass_initial_collision_checks(self):
         guide = self.first / "docs/agents/ui.md"
         guide.write_bytes(b"local implementation guidance")
-        base = dict(version="3.0.0", source="trinamntn08/agents-config-template",
+        base = dict(version="0.0.1", source="trinamntn08/agents-config-template",
                     commit="a" * 40, sha256="d" * 64)
         for pin in ({}, {"version": "3.0.0"}, dict(base, version="1.0.0"),
                     dict(base, version="3.bad"), dict(base, version="4.0.0"),
@@ -387,9 +406,11 @@ class SyncTests(unittest.TestCase):
             self.assertEqual(contents(self.first), before)
 
     def test_preview_v3_lock_has_recovery_instructions(self):
+        self.set_version("3.0.0")
         self.sync("--apply", self.first)
         lock = self.first / LOCK
         pin = tomllib.loads(lock.read_text(encoding="utf-8"))
+        self.set_version("0.0.1")
         files = {name: (self.first / name).read_text(encoding="utf-8") for name in pin.pop("files")}
         pin.pop("outputs")
         del pin["sha256"]
@@ -417,8 +438,8 @@ class SyncTests(unittest.TestCase):
         self.sync("--check", self.first)
         # The next release changes a file whose path carries the prefix.
         version = self.source / CONFIG / "VERSION"
-        major, minor, _ = version.read_text(encoding="utf-8").split(".")
-        version.write_bytes(f"{major}.{int(minor) + 1}.0\n".encode())
+        major, minor, patch = version.read_text(encoding="utf-8").split(".")
+        version.write_bytes(f"{major}.{minor}.{int(patch) + 1}\n".encode())
         with (self.source / CONFIG / "skills/implement.md").open("ab") as out:
             out.write(b"\nOne more step.\n")
         commit(self.source)
@@ -531,8 +552,7 @@ class SyncTests(unittest.TestCase):
         before = contents(self.second)
         self.assertIn("git_protection", self.sync("--apply", self.second, success=False))
         self.assertEqual(contents(self.second), before)
-        (self.source / CONFIG / "VERSION").write_bytes(b"3.9.0\n")
-        commit(self.source)
+        self.set_version("0.0.2")
         self.sync("--apply", self.first)
         self.sync("--check", self.first)
         self.assertEqual((self.first / PROFILE).read_bytes(), before[PROFILE])
@@ -638,8 +658,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         original = contents(self.first)
         commit(self.first)
         version = self.source / CONFIG / "VERSION"
-        major, minor, _ = version.read_text(encoding="utf-8").split(".")
-        version.write_bytes(f"{major}.{int(minor) + 1}.0\n".encode())
+        major, minor, patch = version.read_text(encoding="utf-8").split(".")
+        version.write_bytes(f"{major}.{minor}.{int(patch) + 1}\n".encode())
         with (self.source / CONFIG / "roles.md").open("ab") as out:
             out.write(b"\nA new shared rule.\n")
         commit(self.source)
