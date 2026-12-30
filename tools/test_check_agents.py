@@ -109,7 +109,7 @@ class GitProtectionTests(unittest.TestCase):
 
 class AgentChecks(unittest.TestCase):
     def setUp(self):
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         for pattern in ("docs/agents/project.md", "docs/agents/project.toml",
                         "AGENTS.md", "CLAUDE.md", ".codex/config.toml",
                         ".claude/settings.json", ".agents/plugins/*/plugin.json",

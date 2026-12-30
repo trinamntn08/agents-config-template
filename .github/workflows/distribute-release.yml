@@ -70,7 +70,7 @@ jobs:
         run: |
           python tools/agent_config/generate.py --check
           python tools/check_agents.py
-          python -B -m unittest discover -s tools -p 'test_*.py'
+          python -B -m unittest discover -s tools
           git show --diff-merges=first-parent --check --oneline HEAD
           # Old tags only recognize "both" as the selector for all enabled projects.
           if [[ "$PROJECT" == all ]]; then PROJECT=both; fi

@@ -17,7 +17,8 @@ import check_agents
 
 class GeneratorTests(unittest.TestCase):
     def setUp(self):
-        base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # The tools report resolved paths. A temporary folder can have a short Windows name.
+        base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.first, self.second = base / "first", base / "second"
         source = self.first / "tools/agent_config"
         shutil.copytree(Path(__file__).parent / "agent_config", source,
@@ -50,6 +51,7 @@ class GeneratorTests(unittest.TestCase):
                                 capture_output=True, text=True, encoding="utf-8")
         log = result.stdout + result.stderr
         self.assertEqual(result.returncode == 0, success, log)
+        self.assertNotIn("Traceback", log)  # A crash is not a refusal.
         return log
 
     def test_two_projects_from_one_source(self):
@@ -328,13 +330,14 @@ class GeneratorTests(unittest.TestCase):
         self.generate("--check")
 
     def test_invalid_target_prevents_writes_to_both(self):
-        for file, before, after in (("AGENTS.md", "shared-agents:end", "shared-agents:start"),
-                                    ("docs/agents/project.toml", '"second"', '"../outside"')):
+        for file, before, after, reason in (
+                ("AGENTS.md", "shared-agents:end", "shared-agents:start", "shared-agents markers"),
+                ("docs/agents/project.toml", '"second"', '"../outside"', "invalid or missing slug")):
             with self.subTest(file=file):
                 path = self.second / file
                 original = path.read_bytes()
                 path.write_bytes(original.replace(before.encode(), after.encode()))
-                self.generate(self.first, self.second, success=False)
+                self.assertIn(reason, self.generate(self.first, self.second, success=False))
                 self.assertFalse((self.first / ".codex").exists())
                 path.write_bytes(original)
 
@@ -342,7 +345,7 @@ class GeneratorTests(unittest.TestCase):
         guide = self.first / "AGENTS.md"
         original = guide.read_bytes()
         (self.script.parent / "files/AGENTS.md.in").write_bytes(b"Conflicting template.\n")
-        self.generate(success=False)
+        self.assertIn("unexpected ['AGENTS.md.in']", self.generate(success=False))
         self.assertEqual(guide.read_bytes(), original)
 
     def test_static_templates_cannot_replace_project_files_or_user_overrides(self):
@@ -377,12 +380,12 @@ class GeneratorTests(unittest.TestCase):
                 (self.first / ".codex").symlink_to(self.second, target_is_directory=True)
         except OSError as error:
             self.skipTest(str(error))
-        self.generate(success=False)
+        self.assertIn("Refusing redirected output", self.generate(success=False))
         self.assertFalse((self.second / "config.toml").exists())
 
     def test_refuse_hard_linked_output(self):
         other = self.second / "local.txt"
         other.write_bytes(b"Local settings.\n")
         (self.first / "CLAUDE.md").hardlink_to(other)
-        self.generate(success=False)
+        self.assertIn("Refusing redirected output", self.generate(success=False))
         self.assertEqual(other.read_bytes(), b"Local settings.\n")

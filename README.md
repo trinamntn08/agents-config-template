@@ -36,11 +36,13 @@ Run from the project root with Git and Python 3.11+.
 ```sh
 python tools/agent_config/generate.py --check
 python tools/check_agents.py
-python -B -m unittest discover -s tools -p 'test_*.py'
 git diff --check
+python -B -m unittest discover -s tools
 ```
 
-[GitHub Actions](.github/workflows/source-checks.yml) checks generated files, links, tests and whitespace on every push and pull request. The [installation test](tools/test_installed_project.py) stages a disposable project and runs its exported tests and offline release checks. Projects using a release lock should [add verification to their own CI](tools/agent_config/README.md#update-a-checkout).
+The first three commands take about a second. The suite takes much longer, so [choose the tests](tools/agent_config/README.md#choose-the-tests) while iterating.
+
+[GitHub Actions](.github/workflows/source-checks.yml) checks generated files, links, tests and whitespace on every pull request and push to `main`. It runs on Linux and Windows. The [installation test](tools/test_installed_project.py) stages a disposable project and runs its exported tests and offline release checks. Projects using a release lock should [add verification to their own CI](tools/agent_config/README.md#update-a-checkout).
 
 To measure the cost of a Codex task report, run `python -B tools/benchmark_agent_usage.py` in the template. The benchmark uses synthetic sessions, checks token counts and worker attribution, and reports the median of three runs for each history size.
 

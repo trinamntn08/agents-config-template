@@ -18,4 +18,4 @@ Make the smallest change that lets the same test pass. Rerun it. Never weaken th
 
 ## Refactor
 
-Simplify the code and rerun the test and affected suites. Repeat for each behavior. Check the user journey on the affected platform and any relevant failure paths. Report changed files, commands, results and gaps. The primary agent runs final [checks](../../../AGENTS.md#checks) and reassesses review triggers on the integrated diff.
+Simplify the code and rerun the test and affected suites. Repeat for each behavior. Check the user journey on the affected platform and any relevant failure paths. Report changed files, commands, results and gaps. The primary agent runs final [checks](../../../AGENTS.md#checks) and reassesses review triggers, including size, on the integrated diff. Without independent review, reread that diff against the acceptance criteria and say so in the report.

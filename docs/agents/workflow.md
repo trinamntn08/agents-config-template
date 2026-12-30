@@ -8,6 +8,7 @@ Use [AGENTS.md](../../AGENTS.md) for role selection and review triggers. Apply t
 | --- | --- |
 | Correct a README typo | Work alone and check wording, examples, links and whitespace. |
 | Fix a private counting error | Use [implement](../../.agents/skills/project-implement/SKILL.md) with a regression test. |
+| Add a routine feature across eight files | Implement it, then obtain [review](../../.agents/skills/project-review/SKILL.md) because of its size. |
 | Keyboard focus remains uncertain | Use [test](../../.agents/skills/project-test/SKILL.md) with an independent tester. |
 | Adjust a permission with complete test coverage | Obtain [review](../../.agents/skills/project-review/SKILL.md) even for a single line. |
 | Migrate records with uncertain recovery | Assign both a tester and a separate reviewer. |
@@ -17,21 +18,21 @@ Only the primary agent delegates. When a worker is unavailable, the primary agen
 
 ## Read-only assignments
 
-Use a fresh session for each independent assignment. Provide the stable candidate, expected behavior, relevant paths and verification evidence. Keep client restrictions active.
+Use a fresh session for each independent assignment. Put everything in one brief. A missing fact costs another session. Provide the stable candidate, expected behavior, relevant paths and verification evidence, or the [task record](handoff_template.md) that holds them. Keep client restrictions active.
 
 - **Codex** requires a signed-in CLI, Python 3.11+ and MXC on Windows. From the project root run `python -B tools/run_read_only.py --usage tester "Design trials for the affected behavior."` or `python -B tools/run_read_only.py --usage reviewer "Review the staged diff against HEAD and supplied evidence."` Include the actual scope and evidence in the assignment. Keep restricted profiles outside the writable agents directory.
-- **Claude Code** requires trusted workspace hooks and Python on PATH. The [command guard](../../tools/review_git.py) permits one Git inspection at a time. Stop if hooks are disabled.
+- **Claude Code** requires trusted workspace hooks and Python on PATH. The [command guard](../../tools/review_git.py) permits one Git inspection at a time and refuses paths that a `Read` rule denies. It cannot hide such a file from the diff of a whole commit, so keep secrets out of history. Stop if hooks are disabled.
 - **Antigravity** restricts tools to reading, searching and reporting. Supply a complete diff file including new files.
 
 ## Exploratory testing
 
-Use a noncontributing tester. The primary agent runs builds, UI actions and checks requiring writes on disposable inputs. Return the steps, observations and limits for assessment. Follow the [testing guide](testing.md). If a tester is unavailable, label self-checks and report the gap. Required review still applies.
+Use a noncontributing tester, who states the passing result of each trial. The primary agent runs builds, UI actions and checks requiring writes on disposable inputs. When a result is unclear, return the steps, observations and limits for assessment. Follow the [testing guide](testing.md). If a tester is unavailable, label self-checks and report the gap. Required review still applies.
 
 ## Review a change
 
-Send a noncontributing reviewer the baseline, final diff including new files, authors, acceptance criteria, tests, results and gaps. Leave out implementation rationale. The reviewer must decline if they authored tests, code or integration changes. Switching roles within one session cannot establish independence.
+Send a noncontributing reviewer the final diff including new files and the [task record](handoff_template.md). It holds the baseline, authors, acceptance criteria, the failing test with its passing rerun, results and gaps. Leave out implementation rationale. The reviewer must decline if they authored tests, code or integration changes. Switching roles within one session cannot establish independence.
 
-Return findings to the owner. After corrections repeat affected checks and review the updated candidate. Record the reviewer, revision and outcome. When required review is unavailable, leave a handoff with review pending and do not publish.
+Return findings to the owner. After corrections repeat affected checks. A fresh reviewer then checks the earlier findings and the correction. Review the complete diff again when a correction touches a review trigger. After two unsuccessful rounds, report unresolved findings and involve the user if a decision is needed. The review requirement still applies. Record the reviewer, revision and outcome. When required review is unavailable, leave a handoff with review pending and do not publish.
 
 ## Report task usage
 

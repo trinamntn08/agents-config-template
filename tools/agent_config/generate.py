@@ -46,23 +46,23 @@ def quote(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
-def role_files(name, description, body, slug, *, legacy_v2=False):
-    """Render client profiles. Reproduce v2 permissions only for migration checks."""
-    if not SLUG.fullmatch(name):
-        raise ValueError(f"Invalid role name: {name}")
-    writer = name in {"ui-developer", "core-developer", "test-developer"} if legacy_v2 else name == "developer"
+def role_files(name, description, body, slug):
+    """Choose the permissions of a role and render its client profiles."""
+    writer = name == "developer"
     antigravity = dict(subagent=True, mainAgent=False)
     if writer:
-        claude = dict(tools="Read, Edit, Write, Bash, Glob, Grep")
-        antigravity["tools"] = ["read_file", "edit_file", "write_file", "run_command"]
-        if name != "test-developer":
-            claude["tools"] += ", WebFetch, WebSearch"
-            antigravity["tools"].extend(["manage_task", "search_web"])
+        claude = dict(tools="Read, Edit, Write, Bash, Glob, Grep, WebFetch, WebSearch")
+        antigravity["tools"] = ["read_file", "edit_file", "write_file", "run_command", "manage_task", "search_web"]
     else:
         claude = dict(tools="Read, Glob, Grep, Bash", hooks=COMMAND_GUARD)
         antigravity.update(excludeDefaultComponents=True, tools=[
             "read_file", "grep_search", "find_by_name", "list_dir", "send_message"])
+    yield from profile_files(name, description, body, slug, writer, claude, antigravity)
 
+
+def profile_files(name, description, body, slug, writer, claude, antigravity):
+    if not SLUG.fullmatch(name):
+        raise ValueError(f"Invalid role name: {name}")
     # Restricted Codex profiles must only be loaded by the read-only launcher.
     directory = "agents" if writer else "read-only"
     escaped = body.replace("\\", "\\\\").replace('"', '\\"')
@@ -92,7 +92,7 @@ def update_guide(path, section):
     return text[:block.start(2)] + replacement + text[block.end(2):]
 
 
-def render(root):
+def render(root, *, allow_retired=False):
     settings = root / "docs/agents/project.toml"
     project = tomllib.loads(settings.read_text(encoding="utf-8"))
     for key in ("slug", "checks", "git", "project"):
@@ -105,7 +105,7 @@ def render(root):
     retired = [root / client / "skills" / f"{slug}-{name}" / "SKILL.md"
                for client in (".agents", ".claude") for name in sorted(RETIRED_SKILLS)]
     stale = [str(path) for path in retired if path.exists() or path.is_symlink()]
-    if stale:
+    if stale and not allow_retired:
         raise ValueError("Review and retire obsolete skills manually:\n" + "\n".join(stale))
 
     def expand(text):
@@ -253,6 +253,14 @@ def main():
     try:
         # Validate all inputs and destinations before writing to any project.
         projects = {root: list(differences(root)) for root in dict.fromkeys(p.resolve() for p in args.roots)}
+        # Only sync can authorize new destinations and update the release lock.
+        for root in projects:
+            lock = root / "docs/agents/template.lock.toml"
+            if lock.exists() or lock.is_symlink():
+                # The verifier uses the generator's inventory. Load it only for pinned projects.
+                sys.dont_write_bytecode = True
+                import verify
+                verify.check_lock(root)
         process_changes(projects, not args.check)
     except (OSError, ValueError, KeyError) as error:
         print(f"Agent generation failed: {error}", file=sys.stderr)

@@ -63,7 +63,8 @@ class SyncTests(unittest.TestCase):
         commit(cls.fixture)
 
     def setUp(self):
-        base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # The tools report resolved paths. A temporary folder can have a short Windows name.
+        base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.source = base / "source"
         self.first = base / "first"
         self.second = base / "second"
@@ -75,6 +76,7 @@ class SyncTests(unittest.TestCase):
                                 encoding="utf-8", errors="replace")
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode == 0, success, output)
+        self.assertNotIn("Traceback", output)  # A crash is not a refusal.
         return output
 
     def sync(self, *args, success=True):
@@ -90,7 +92,20 @@ class SyncTests(unittest.TestCase):
         for role in ("ui-developer", "core-developer", "test-developer",
                      "ui-tester", "domain-tester", "change-reviewer"):
             definitions.append(f'[{role}]\ndescription = "Use {{{{project}}}}"\ninstructions = "Read guidance."\n')
-            for name, value in generate.role_files(role, "Use Service", "Read guidance.", "service", legacy_v2=True):
+            # State the 2.0.0 permissions here so the migration check is compared with an independent copy.
+            writer = role.endswith("-developer")
+            antigravity = dict(subagent=True, mainAgent=False)
+            if writer:
+                web = role != "test-developer"
+                claude = dict(tools="Read, Edit, Write, Bash, Glob, Grep" + ", WebFetch, WebSearch" * web)
+                antigravity["tools"] = (["read_file", "edit_file", "write_file", "run_command"]
+                                        + ["manage_task", "search_web"] * web)
+            else:
+                claude = dict(tools="Read, Glob, Grep, Bash", hooks=generate.COMMAND_GUARD)
+                antigravity.update(excludeDefaultComponents=True, tools=[
+                    "read_file", "grep_search", "find_by_name", "list_dir", "send_message"])
+            for name, value in generate.profile_files(role, "Use Service", "Read guidance.", "service", writer,
+                                                      claude, antigravity):
                 path = self.first / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(value.encode())
@@ -130,6 +145,32 @@ class SyncTests(unittest.TestCase):
         (self.first / "docs/agents/project.md").write_bytes(b"## ui-developer\nUse service-tdd.\n")
         commit(self.first)
         return names
+
+    def extended_release(self):
+        """Commit the next minor release with one more shared guide, skill, script and role."""
+        generator = self.source / CONFIG / "generate.py"
+        head, guard, tail = generator.read_text(encoding="utf-8").partition('\nif __name__ == "__main__":')
+        self.assertTrue(guard)
+        additions = ('SHARED_FILES.add("docs/agents/security.md")\nSKILLS.add("audit.md")\n'
+                     'SHARED_SCRIPTS += ("audit.py",)\nROLES.add("auditor")\n\n')
+        generator.write_bytes((head + additions + guard + tail).encode())
+        with (self.source / CONFIG / "roles.toml").open("ab") as roles:
+            roles.write(b'\n[auditor]\ndescription = "Audit {{project}}."\ninstructions = "Read guidance."\n')
+        version = self.source / CONFIG / "VERSION"
+        major, minor, _ = version.read_text(encoding="utf-8").split(".")
+        version.write_bytes(f"{major}.{int(minor) + 1}.0\n".encode())
+        sources = {CONFIG + "/files/docs/agents/security.md.in": b"# Security in {{project}}\n",
+                   CONFIG + "/skills/audit.md": b'---\nname: "{{slug}}-audit"\ndescription: "Audit."\n---\n\n# Audit\n',
+                   "tools/audit.py": b'"""Audit."""\n'}
+        for name, data in sources.items():
+            path = self.source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        commit(self.source)
+        # The role adds no source file: roles.toml is already pinned.
+        return [*sources, "docs/agents/security.md", ".agents/skills/service-audit/SKILL.md",
+                ".claude/skills/service-audit/SKILL.md", ".codex/read-only/auditor.toml",
+                ".agents/plugins/service/agents/auditor.md", ".claude/agents/auditor.md"]
 
     def test_v2_upgrade_requires_explicit_retirement_and_is_reversible(self):
         names = self.legacy_project()
@@ -221,7 +262,27 @@ class SyncTests(unittest.TestCase):
                 (self.first / LOCK).write_bytes("".join(f'{k} = "{v}"\n' for k, v in pin.items()).encode())
                 commit(self.first)
                 before = contents(self.first)
-                self.assertIn("pin", self.sync("--apply", self.first, success=False))
+                error = "unsupported upgrade" if pin.get("version") in ("1.0.0", "4.0.0") else "invalid release pin"
+                self.assertIn(error, self.sync("--apply", self.first, success=False))
+                self.assertEqual(contents(self.first), before)
+        # A pin of this major must list its files and outputs as sorted, unique, plain relative paths.
+        version = f'"{CONFIG}/VERSION"'
+        files, outputs = f"files = [{version}]\n", 'outputs = ["AGENTS.md"]\n'
+        bad = [lists + outputs for lists in (
+            "", "files = []\n", f"files = {version}\n", f"files = [1, {version}]\n",
+            f'files = ["../outside", {version}]\n', f"files = [{version}, {version}]\n",
+            f'files = [{version}, "{CONFIG}/README.md"]\n')]
+        bad += [files + lists for lists in (
+            "", "outputs = []\n", 'outputs = "AGENTS.md"\n', 'outputs = [1, "AGENTS.md"]\n',
+            'outputs = ["../outside", "AGENTS.md"]\n', 'outputs = ["AGENTS.md", "AGENTS.md"]\n',
+            'outputs = ["tools/b.py", "AGENTS.md"]\n')]
+        for lists in bad:
+            with self.subTest(lists=lists):
+                (self.first / LOCK).write_bytes(
+                    ("".join(f'{k} = "{v}"\n' for k, v in base.items()) + lists).encode())
+                commit(self.first)
+                before = contents(self.first)
+                self.assertIn("invalid release pin", self.sync("--apply", self.first, success=False))
                 self.assertEqual(contents(self.first), before)
 
     def test_copied_pin_is_not_proof_of_installation(self):
@@ -233,8 +294,139 @@ class SyncTests(unittest.TestCase):
         commit(self.second)
         before = contents(self.second)
         for mode in ("--dry-run", "--check", "--apply"):
-            self.assertIn("pin", self.sync(mode, self.second, success=False))
+            self.assertIn("missing or redirected pinned file", self.sync(mode, self.second, success=False))
             self.assertEqual(contents(self.second), before)
+
+    def test_edited_output_list_is_not_trusted(self):
+        self.sync("--apply", self.first)
+        lock = self.first / LOCK
+        # Sync would replace a listed path without question, or name it for removal.
+        lock.write_bytes(lock.read_bytes().removesuffix(b"]\n") + b'  "zzz/local.md",\n]\n')
+        self.assertIn("zzz/local.md", tomllib.loads(lock.read_text(encoding="utf-8"))["outputs"])
+        commit(self.first)
+        before = contents(self.first)
+        for mode in ("--dry-run", "--check", "--apply"):
+            self.assertIn("installed snapshot differs", self.sync(mode, self.first, success=False))
+            self.assertEqual(contents(self.first), before)
+        self.assertIn("Shared tooling differs", self.cli(self.first / CONFIG / "verify.py", success=False))
+
+    def test_v2_upgrade_checks_future_additions(self):
+        retired = self.legacy_project()
+        added = self.extended_release()
+        for name in added:
+            path = self.first / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"project-owned")
+        commit(self.first)
+        git(self.first, "rm", "-q", "--", *retired)
+        before = contents(self.first)
+        for args in (["--dry-run"], ["--apply", "--migrate-v2"]):
+            output = self.sync(*args, self.first, success=False)
+            self.assertIn("collision", output)
+            for name in added:
+                self.assertIn(name, output)
+            self.assertEqual(contents(self.first), before)
+
+    def test_prefix_change_preserves_committed_skill(self):
+        self.sync("--apply", self.first)
+        commit(self.first)
+        # A valid pin still permits the installed generator to repair drift.
+        original = contents(self.first)
+        (self.first / ".claude/skills/service-review/SKILL.md").write_bytes(b"drift")
+        self.cli(self.first / CONFIG / "generate.py")
+        self.assertEqual(contents(self.first), original)
+        skill = self.first / ".claude/skills/renamed-review/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_bytes(b"local skill")
+        profile = self.first / PROFILE
+        profile.write_bytes(profile.read_bytes().replace(b'slug = "service"', b'slug = "renamed"'))
+        git(self.first, "rm", "-qr", ".agents/plugins/service", ".agents/skills", ".claude/skills")
+        commit(self.first)
+        before = contents(self.first)
+        for mode in ("--dry-run", "--check", "--apply"):
+            self.assertIn("collision", self.sync(mode, self.first, success=False))
+            self.assertEqual(contents(self.first), before)
+        self.assertIn("sync", self.cli(self.first / CONFIG / "generate.py", success=False))
+        self.assertEqual(contents(self.first), before)
+        # A manual edit to the lock must not authorize the renamed outputs.
+        lock = self.first / LOCK
+        lock.write_bytes(lock.read_bytes().replace(b"service-", b"renamed-").replace(b"/service/", b"/renamed/"))
+        before = contents(self.first)
+        self.assertIn("sync", self.cli(self.first / CONFIG / "generate.py", success=False))
+        self.assertEqual(contents(self.first), before)
+
+    def test_hidden_retired_skill_blocks_prefix_change(self):
+        self.sync("--apply", self.first)
+        commit(self.first)
+        profile = self.first / PROFILE
+        profile.write_bytes(profile.read_bytes().replace(b'slug = "service"', b'slug = "renamed"'))
+        preview = self.sync("--dry-run", self.first)
+        retired = [line for line in preview.splitlines() if line.startswith((".agents/", ".claude/"))]
+        hidden = retired.pop()
+        git(self.first, "rm", "-q", "--", *retired)
+        git(self.first, "update-index", "--skip-worktree", hidden)
+        (self.first / hidden).unlink()
+        before = contents(self.first)
+        for mode in ("--dry-run", "--check", "--apply"):
+            error = self.sync(mode, self.first, success=False)
+            self.assertIn("skip-worktree", error)
+            self.assertIn(hidden, error)
+            self.assertEqual(contents(self.first), before)
+
+    def test_hidden_profile_cannot_change_release_paths(self):
+        self.sync("--apply", self.first)
+        commit(self.first)
+        git(self.first, "update-index", "--assume-unchanged", PROFILE)
+        profile = self.first / PROFILE
+        profile.write_bytes(profile.read_bytes().replace(b'slug = "service"', b'slug = "renamed"'))
+        before = contents(self.first)
+        for mode in ("--dry-run", "--check", "--apply"):
+            error = self.sync(mode, self.first, success=False)
+            self.assertIn("assume-unchanged", error)
+            self.assertIn(PROFILE, error)
+            self.assertEqual(contents(self.first), before)
+
+    def test_preview_v3_lock_has_recovery_instructions(self):
+        self.sync("--apply", self.first)
+        lock = self.first / LOCK
+        pin = tomllib.loads(lock.read_text(encoding="utf-8"))
+        files = {name: (self.first / name).read_text(encoding="utf-8") for name in pin.pop("files")}
+        pin.pop("outputs")
+        del pin["sha256"]
+        data = json.dumps([pin, files], sort_keys=True, separators=(",", ":"))
+        pin["sha256"] = hashlib.sha256(data.encode()).hexdigest()
+        lock.write_bytes("".join(f'{k} = "{v}"\n' for k, v in pin.items()).encode())
+        commit(self.first)
+        before = contents(self.first)
+        self.assertIn("3.0.0 preview", self.sync("--apply", self.first, success=False))
+        self.assertEqual(contents(self.first), before)
+
+    def test_project_can_change_its_skill_prefix_and_keep_updating(self):
+        self.sync("--apply", self.first)
+        commit(self.first)
+        # Change the prefix, preview and retire only the previously managed paths.
+        profile = self.first / PROFILE
+        profile.write_bytes(profile.read_bytes().replace(b'slug = "service"', b'slug = "renamed"'))
+        preview = self.sync("--dry-run", self.first)
+        retired = [line for line in preview.splitlines() if line.startswith((".agents/", ".claude/"))]
+        self.assertEqual(len(retired), 11)
+        git(self.first, "rm", "-q", "--", *retired)
+        self.sync("--apply", self.first)
+        commit(self.first)
+        self.cli(self.first / CONFIG / "verify.py")
+        self.sync("--check", self.first)
+        # The next release changes a file whose path carries the prefix.
+        version = self.source / CONFIG / "VERSION"
+        major, minor, _ = version.read_text(encoding="utf-8").split(".")
+        version.write_bytes(f"{major}.{int(minor) + 1}.0\n".encode())
+        with (self.source / CONFIG / "skills/implement.md").open("ab") as out:
+            out.write(b"\nOne more step.\n")
+        commit(self.source)
+        self.sync("--apply", self.first)
+        self.assertIn(b"One more step.", (self.first / ".claude/skills/renamed-implement/SKILL.md").read_bytes())
+        self.assertFalse((self.first / ".claude/skills/service-implement").exists())
+        self.sync("--check", self.first)
+        self.cli(self.first / CONFIG / "verify.py")
 
     def test_same_major_upgrade_checks_committed_snapshot_and_allows_retry(self):
         self.sync("--apply", self.first)
@@ -242,7 +434,7 @@ class SyncTests(unittest.TestCase):
         path = self.first / CONFIG / "roles.md"
         path.write_bytes(b"Overridden managed file")
         revision = commit(self.first)
-        self.assertIn("pin", self.sync("--apply", self.first, success=False))
+        self.assertIn("installed snapshot differs", self.sync("--apply", self.first, success=False))
         self.assertEqual(path.read_bytes(), b"Overridden managed file")
         git(self.first, "revert", "--no-edit", revision)
         # A previous attempt already installed the new source but left the old lock.
@@ -253,6 +445,67 @@ class SyncTests(unittest.TestCase):
         self.sync("--apply", self.first)
         self.sync("--check", self.first)
         self.assertFalse(self.sync("--apply", self.first).strip())
+
+    def test_same_major_upgrade_and_rollback_follow_the_pinned_paths(self):
+        self.sync("--apply", self.first)
+        commit(self.first)
+        original = contents(self.first)
+        added = self.extended_release()
+        preview = self.sync("--dry-run", self.first)
+        check = self.sync("--check", self.first, success=False)
+        for name in added:
+            self.assertIn(str(Path(name)), preview)
+            self.assertIn(str(Path(name)), check)
+        self.assertEqual(contents(self.first), original)
+        # A previous attempt may already have written one of the new files.
+        shutil.copyfile(self.source / "tools/audit.py", self.first / "tools/audit.py")
+        self.sync("--apply", self.first)
+        self.sync("--check", self.first)
+        self.cli(self.first / CONFIG / "verify.py")
+        upgraded = contents(self.first)
+        self.assertEqual(set(upgraded) - set(original), set(added))
+        pin = tomllib.loads(upgraded[LOCK].decode())
+        self.assertLess(set(added[:3]), set(pin["files"]))
+        recorded = set(added[3:])
+        self.assertLess({*recorded, "tools/audit.py"}, set(pin["outputs"]))
+        commit(self.first)
+        # The earlier release retires those paths. Sync names them and writes nothing while one remains.
+        git(self.source, "checkout", "-q", self.revision)
+        preview = self.sync("--dry-run", self.first)
+        for name in added:
+            self.assertIn(name, preview)
+        for mode in ("--check", "--apply"):
+            self.assertIn("retires", self.sync(mode, self.first, success=False))
+            self.assertEqual(contents(self.first), upgraded)
+        # Staged and unstaged removals both count. HEAD still proves the pinned release.
+        git(self.first, "rm", "-q", *added[:5])
+        for name in added[5:]:
+            (self.first / name).unlink()
+        # A removal committed before the update leaves no proof. The refusal says what HEAD must hold.
+        git(self.first, "commit", "-qm", "Early removal")
+        for mode in ("--dry-run", "--check", "--apply"):
+            self.assertIn("HEAD must hold the complete pinned release", self.sync(mode, self.first, success=False))
+        git(self.first, "reset", "-q", "--soft", "HEAD~1")
+        self.sync("--apply", self.first)
+        self.assertEqual(contents(self.first), original)
+        self.sync("--check", self.first)
+        self.cli(self.first / CONFIG / "verify.py")
+
+    def test_same_major_upgrade_does_not_replace_local_files_at_added_paths(self):
+        self.sync("--apply", self.first)
+        added = self.extended_release()
+        for name in added:
+            path = self.first / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"project-owned")
+        commit(self.first)
+        before = contents(self.first)
+        for mode in ("--dry-run", "--check", "--apply"):
+            output = self.sync(mode, self.first, success=False)
+            self.assertIn("collision", output)
+            for name in added:
+                self.assertIn(name, output)
+            self.assertEqual(contents(self.first), before)
 
     def test_staged_retirement_cannot_hide_committed_profile_edits(self):
         names = self.legacy_project()
@@ -330,11 +583,23 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             self.assertEqual(metadata["commit"], self.revision)
             self.assertRegex(metadata["sha256"], "^[0-9a-f]{64}$")
             self.assertEqual(metadata["version"], (self.source / CONFIG / "VERSION").read_text().strip())
+            self.assertEqual(metadata["files"], sorted(set(metadata["files"])))
+            self.assertLess({CONFIG + "/VERSION", "tools/agent_usage.py"}, set(metadata["files"]))
+            self.assertNotIn(CONFIG + "/sync.py", metadata["files"])
+            self.assertTrue(all((root / name).is_file() for name in metadata["files"]))
+            self.assertEqual(metadata["outputs"], sorted(set(metadata["outputs"])))
+            self.assertLess({"AGENTS.md", ".claude/agents/developer.md", "tools/agent_usage.py",
+                             f".claude/skills/{slug}-implement/SKILL.md",
+                             f".agents/plugins/{slug}/agents/reviewer.md"}, set(metadata["outputs"]))
+            # Project files and a style file that stays local are not outputs.
+            self.assertFalse({PROFILE, LOCK, ".clang-format", "docs/agents/project.md"} & set(metadata["outputs"]))
+            self.assertTrue(all((root / name).is_file() for name in metadata["outputs"]))
             self.assertTrue((root / f".agents/skills/{slug}-implement/SKILL.md").is_file())
             self.assertTrue((root / "tools/agent_usage.py").is_file())
             self.assertFalse((root / "tools/private.py").exists())
             self.assertFalse((root / "tools/test_sync.py").exists())
             self.assertFalse((root / CONFIG / "sync.py").exists())
+            self.assertFalse((root / CONFIG / "migrate_v2.py").exists())
             guide = (root / "AGENTS.md").read_bytes()
             self.assertTrue(guide.startswith(b"Local instructions\r\n<!-- shared-agents:start -->\r\n"))
             self.assertTrue(guide.endswith(b"<!-- shared-agents:end -->\r\nLocal policy."))
@@ -349,6 +614,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             self.cli(root / CONFIG / "verify.py")
         for path in (PROFILE, ".claude/settings.json", "docs/agents/project.md"):
             self.assertEqual((self.first / path).read_bytes(), before[path])
+        self.assertNotEqual((self.first / LOCK).read_bytes(), (self.second / LOCK).read_bytes())
         self.sync("--check", self.first, self.second)
         self.assertFalse(self.sync("--apply", self.first, self.second).strip())
 
@@ -365,7 +631,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         for root in (self.first, self.second):
             self.cli(root / CONFIG / "verify.py")
         default.write_bytes(local)
-        self.cli(self.first / CONFIG / "verify.py", success=False)
+        self.assertIn("Shared tooling differs", self.cli(self.first / CONFIG / "verify.py", success=False))
 
     def test_upgrade_and_rollback(self):
         self.sync("--apply", self.first)
@@ -377,7 +643,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         with (self.source / CONFIG / "roles.md").open("ab") as out:
             out.write(b"\nA new shared rule.\n")
         commit(self.source)
-        self.sync("--check", self.first, success=False)
+        self.assertIn(str(self.first / "AGENTS.md"), self.sync("--check", self.first, success=False))
         self.sync("--apply", self.first)
         self.cli(self.first / CONFIG / "verify.py")
         self.assertIn(b"A new shared rule.", (self.first / "AGENTS.md").read_bytes())
@@ -408,8 +674,12 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                 original = path.read_bytes()
                 changed = original.replace(self.revision.encode(), b"0" * 40) if name == LOCK else original + b"\n"
                 path.write_bytes(changed)
-                self.cli(verify, success=False)
-                self.sync("--check", self.first, success=False)
+                # A generated client file is stale. Anything else no longer matches the lock.
+                generated = name.startswith(".claude")
+                self.assertIn("Stale generated files" if generated else "Shared tooling differs",
+                              self.cli(verify, success=False))
+                self.assertIn(str(Path(name)) if generated else "HEAD must hold the complete pinned release",
+                              self.sync("--check", self.first, success=False))
                 self.assertEqual(path.read_bytes(), changed)
                 path.write_bytes(original)
         (self.first / "tools/check_agents.py").write_bytes(
@@ -417,17 +687,20 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.cli(verify)
         self.sync("--check", self.first)
         (self.first / LOCK).unlink()
-        self.cli(verify, success=False)
+        self.assertIn("template.lock.toml", self.cli(verify, success=False))
 
     def test_hidden_source_drift_cannot_claim_a_clean_pin(self):
-        path = CONFIG + "/roles.md"
-        git(self.source, "update-index", "--assume-unchanged", path)
-        with (self.source / path).open("ab") as out:
-            out.write(b"\nLocal modification.\n")
-        self.assertEqual(git(self.source, "status", "--porcelain"), "")
         before = contents(self.first)
-        self.assertIn(path, self.sync("--apply", self.first, success=False))
-        self.assertEqual(contents(self.first), before)
+        # Private tools run during synchronization, so their hidden edits count as well.
+        for path in (CONFIG + "/roles.md", CONFIG + "/migrate_v2.py", CONFIG + "/sync.py"):
+            with self.subTest(path=path):
+                git(self.source, "update-index", "--assume-unchanged", path)
+                original = (self.source / path).read_bytes()
+                (self.source / path).write_bytes(original + b"\n# Local modification.\n")
+                self.assertEqual(git(self.source, "status", "--porcelain"), "")
+                self.assertIn(path, self.sync("--apply", self.first, success=False))
+                self.assertEqual(contents(self.first), before)
+                (self.source / path).write_bytes(original)
 
     def test_hidden_target_edits_block_all_writes(self):
         for flag in ("--assume-unchanged", "--skip-worktree"):
@@ -444,6 +717,47 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                 self.assertIn("AGENTS.md", self.sync("--apply", first, second, success=False))
                 self.assertEqual((contents(first), contents(second)), before)
 
+    def test_ignored_identical_addition_cannot_enter_the_lock(self):
+        self.sync("--apply", self.first)
+        commit(self.first)
+        self.extended_release()
+        name = "tools/audit.py"
+        (self.first / ".gitignore").write_bytes(b"tools/audit.py\n")
+        shutil.copyfile(self.source / name, self.first / name)
+        before = contents(self.first)
+        for mode in ("--dry-run", "--check", "--apply"):
+            error = self.sync(mode, self.first, success=False)
+            self.assertIn("ignored release paths", error)
+            self.assertIn(name, error)
+            self.assertEqual(contents(self.first), before)
+        # An interrupted upgrade can safely reuse the same file once Git can see it.
+        (self.first / ".gitignore").write_bytes(b"")
+        self.sync("--apply", self.first)
+        self.sync("--check", self.first)
+        self.cli(self.first / CONFIG / "verify.py")
+
+    def test_hidden_identical_addition_cannot_enter_the_lock(self):
+        self.sync("--apply", self.first)
+        name = "tools/audit.py"
+        path = self.first / name
+        path.write_bytes(b"project-owned")
+        commit(self.first)
+        self.extended_release()
+        git(self.first, "update-index", "--assume-unchanged", name)
+        shutil.copyfile(self.source / name, path)
+        before = contents(self.first)
+        for mode in ("--dry-run", "--check", "--apply"):
+            error = self.sync(mode, self.first, success=False)
+            self.assertIn("assume-unchanged", error)
+            self.assertIn(name, error)
+            self.assertEqual(contents(self.first), before)
+
+    def test_shared_merge_authorization_survives_adoption(self):
+        self.sync("--apply", self.first)
+        guide = (self.first / "AGENTS.md").read_text(encoding="utf-8")
+        shared = guide.split("<!-- shared-agents:start -->")[1].split("<!-- shared-agents:end -->")[0]
+        self.assertIn("Merging into main requires separate authorization and the pushed", shared)
+
     def test_ignored_new_target_blocks_all_writes(self):
         ignore = self.second / ".gitignore"
         ignore.write_bytes(b"AGENTS.md\ndocs/agents/template.lock.toml\n")
@@ -454,28 +768,40 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         ignore.write_bytes(b"AGENTS.md\n")
         self.sync("--apply", self.first, self.second)
         self.sync("--check", self.first, self.second)
+        # A previously managed guard can still match on disk after being dropped from Git.
+        commit(self.second)
+        guard = "tools/review_git.py"
+        ignore.write_bytes(b"tools/review_git.py\n")
+        git(self.second, "rm", "--cached", guard)
+        before = contents(self.second)
+        for mode in ("--dry-run", "--check", "--apply"):
+            error = self.sync(mode, self.second, success=False)
+            self.assertIn("ignored release paths", error)
+            self.assertIn(guard, error)
+            self.assertEqual(contents(self.second), before)
 
     def test_dirty_source_and_local_edits_are_preserved(self):
         before = contents(self.first)
         version = self.source / CONFIG / "VERSION"
         version.write_bytes(b"9.9.9\n")
-        self.sync("--apply", self.first, success=False)
+        self.assertIn("clean, committed template checkout", self.sync("--apply", self.first, success=False))
         self.assertEqual(contents(self.first), before)
         commit(self.source)
         guide = self.first / "AGENTS.md"
         guide.write_bytes(guide.read_bytes() + b"dirty")
-        self.sync("--apply", self.first, success=False)
+        refusal = "refusing to replace local changes in "
+        self.assertIn(refusal + "AGENTS.md", self.sync("--apply", self.first, success=False))
         git(self.first, "add", "AGENTS.md")
-        self.sync("--apply", self.first, success=False)
+        self.assertIn(refusal + "AGENTS.md", self.sync("--apply", self.first, success=False))
         self.assertTrue(guide.read_bytes().endswith(b"dirty"))
         local = self.second / "CLAUDE.md"
         local.write_bytes(b"untracked")
-        self.sync("--apply", self.second, success=False)
+        self.assertIn(refusal + "CLAUDE.md", self.sync("--apply", self.second, success=False))
         self.assertEqual(local.read_bytes(), b"untracked")
 
     def test_reject_wrong_roots_redirects_and_stale_roles(self):
-        self.sync("--apply", self.source, success=False)
-        self.sync("--apply", self.first / "docs", success=False)
+        self.assertIn("cannot be its own target", self.sync("--apply", self.source, success=False))
+        self.assertIn("Expected a Git checkout root", self.sync("--apply", self.first / "docs", success=False))
         old = self.second / ".codex/read-only/graph-tester.toml"
         old.parent.mkdir(parents=True)
         old.write_bytes(b"Old name")
@@ -486,5 +812,5 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         outside = self.source.parent / "outside"
         outside.write_bytes(b"private")
         (self.first / LOCK).hardlink_to(outside)
-        self.sync("--apply", self.first, success=False)
+        self.assertIn("Refusing redirected lock", self.sync("--apply", self.first, success=False))
         self.assertEqual(outside.read_bytes(), b"private")

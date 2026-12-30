@@ -1,6 +1,7 @@
 """Select release targets and prepare reviewable updates in isolated checkouts."""
 
 import argparse
+import ctypes
 import json
 from pathlib import Path
 import re
@@ -21,6 +22,15 @@ ROOT = verify.ROOT
 REGISTRY = "tools/agent_config/targets.toml"
 ALL_PROJECTS = {"all", "both"}  # Older workflows use "both" for every enabled project.
 STABLE = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+
+
+def long_names(path):
+    """Expand Windows short names without following links. A short name is an alias, not a redirect."""
+    if sys.platform != "win32":
+        return path
+    buffer = ctypes.create_unicode_buffer(32768)
+    size = ctypes.windll.kernel32.GetLongPathNameW(str(path), buffer, len(buffer))
+    return Path(buffer.value) if 0 < size < len(buffer) else path
 
 
 def version(tag):
@@ -153,7 +163,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "compare-targets":
-            if args.registry.resolve() != args.registry.absolute():
+            if args.registry.resolve() != long_names(args.registry.absolute()):
                 raise ValueError("Refusing redirected target registry")
             registry = tomllib.loads(args.registry.read_text(encoding="utf-8"))["targets"]
         else:

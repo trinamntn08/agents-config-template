@@ -1,6 +1,6 @@
 # Project guidance
 
-This template generates shared agent configuration. Edit [sources](../../tools/agent_config/README.md#what-to-edit) first. Use [root checks](../../AGENTS.md#checks) and keep task records in ignored scratch space. Replace the examples below with local commands and compatibility constraints when adopting the template.
+This template generates shared agent configuration. Edit [sources](../../tools/agent_config/README.md#what-to-edit) first. Use [root checks](../../AGENTS.md#checks) and keep the task record in `.tmp/`. Replace the examples below with local commands and compatibility constraints when adopting the template.
 
 ## developer
 

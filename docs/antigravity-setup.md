@@ -16,7 +16,7 @@
 
 - Assign `tester` or `reviewer` by name.
 - They can read, search and report findings. They have no shell or editor.
-- Give the reviewer the baseline, test results and a diff file covering all changes, including new files.
+- Give the reviewer [one complete brief](agents/workflow.md#read-only-assignments) and a diff file covering all changes, including new files.
 
 ## Verify the setup
 

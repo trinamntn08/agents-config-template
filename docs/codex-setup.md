@@ -17,7 +17,7 @@
 
 - [The developer](../.codex/agents/) inherits session permissions. Keep [read-only profiles](../.codex/read-only/) out of the developer directory.
 - Run the [launcher](../tools/run_read_only.py) separately for each `tester` or `reviewer` assignment.
-- Provide the baseline, changed files, expected behavior and test results. The primary agent handles writes.
+- Give [one complete brief](agents/workflow.md#read-only-assignments). A launcher run cannot ask for more. The primary agent handles writes.
 - Each run uses your CLI account and skips user settings. Report failures. Never retry with write access.
 
 ```sh

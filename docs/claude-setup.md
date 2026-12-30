@@ -16,8 +16,8 @@
 
 ## Read-only roles
 
-- Assign `tester` or `reviewer` by name. Provide the baseline, relevant files and test results.
-- These roles can read and search files. The [Bash guard](../tools/review_git.py) allows one Git inspection command at a time.
+- Assign `tester` or `reviewer` by name with [one complete brief](agents/workflow.md#read-only-assignments).
+- These roles can read and search files. The [Bash guard](../tools/review_git.py) allows one Git inspection command at a time. It refuses arguments naming a path that a `Read` rule denies. It cannot hide such a file from the diff of a whole commit.
 - The primary agent runs other commands. [File restrictions](../.claude/settings.json) apply to file tools. Shell access follows session permissions.
 
 ## Verify the setup
