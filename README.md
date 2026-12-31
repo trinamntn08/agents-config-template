@@ -32,6 +32,6 @@ flowchart LR
 
 ## Check the configuration
 
-Run the [configuration checks](AGENTS.md#checks). The current `v0.0.1` snapshot is a work in progress. Pin a reviewed commit from `main`.
+Run the [configuration checks](AGENTS.md#checks). This branch contains the untagged `v0.0.2` work-in-progress snapshot. To adopt a WIP snapshot, pin a reviewed commit from `main`. See [GitHub Releases](https://github.com/trinamntn08/agents-config-template/releases) for stable versions.
 
-[Changelog](CHANGELOG.md) · [Releases and migration](docs/release-distribution.md) · [Credits and notices](docs/provenance.md)
+[Changelog](CHANGELOG.md) · [Snapshots, releases and migration](docs/release-distribution.md) · [Credits and notices](docs/provenance.md)
