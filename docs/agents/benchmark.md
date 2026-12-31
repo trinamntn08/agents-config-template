@@ -1,6 +1,6 @@
 # Delegation and task cost
 
-We compared commit `67a3080` with the revised 3.0.0 candidate including issue #7 in Codex on Windows. The first experiment ran a real fix on a small fixture. The second tested which helpers the agent selected for five scenarios. A third experiment measured the cost of reviewing a nine-file change. All used CLI 0.180.0-alpha.5.1 and its default model. Some experiments ran concurrently, so elapsed times include varying machine load.
+We compared commit `67a3080` with the revised 3.0.0 candidate including issue #7 in Codex on Windows. That unreleased candidate preceded the untagged [0.0.x series](../release-distribution.md#untagged-snapshots). The first experiment ran a real fix on a small fixture. The second tested which helpers the agent selected for five scenarios. A third experiment measured the cost of reviewing a nine-file change. All used CLI 0.180.0-alpha.5.1 and its default model. Some experiments ran concurrently, so elapsed times include varying machine load.
 
 ## Routine fix
 

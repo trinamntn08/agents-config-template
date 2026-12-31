@@ -1,9 +1,14 @@
 # Agent configuration history
 
+## 0.0.2 (WIP)
+
+- Point the README at the current untagged snapshot and its update guide.
+- Clarify untagged snapshot updates, read-only comparisons and stable-release distribution.
+- Document Codex CLI compatibility for the read-only launcher and identify the public source repository in the shared guides.
+
 ## 0.0.1 (WIP)
 
 - Rename the unreleased 3.0.0 candidate. Use reviewed commit pins for WIP updates and reserve stable distribution for official releases.
-
 - Let the primary agent implement routine changes directly. Delegate to a developer when useful, a tester for unresolved behavior and a reviewer for consequential changes.
 - Replace six specialist profiles with three roles. Use implement, test, review and orchestrate with on-demand references. Implementation includes test-first development.
 - Keep routine solo replies brief and preserve detailed usage reports for benchmarks and requests.
