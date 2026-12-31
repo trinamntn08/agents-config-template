@@ -2,6 +2,8 @@
 
 ## 0.0.2 (WIP)
 
+Untagged development snapshot. See [GitHub Releases](https://github.com/trinamntn08/agents-config-template/releases) for the published stable versions.
+
 - Point the README at the current untagged snapshot and its update guide.
 - Clarify untagged snapshot updates, read-only comparisons and stable-release distribution.
 - Document Codex CLI compatibility for the read-only launcher and identify the public source repository in the shared guides.

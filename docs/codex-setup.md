@@ -29,7 +29,7 @@ python -B tools/run_read_only.py --usage reviewer "Review the staged diff agains
 - Run the [configuration checks](../README.md#check-the-configuration).
 - Check for [four skills](../.agents/skills/) and one writable project agent, `developer`.
 - To inspect the launcher's startup report, omit `--usage` for a test run. Expect `sandbox: read-only` and `approval: never`.
-- The launcher requires a CLI that accepts its isolation options, including `codex exec --web-search disabled`. Check with `codex exec --web-search disabled --help`. If it rejects the option, use a compatible CLI build before assigning read-only work.
+- Check support for the launcher's web-search option with `codex exec --web-search disabled --help`. Build `0.172.0-alpha.2` rejects this option. Build `0.180.0-alpha.5.1` accepts it. Run the launcher startup check above to verify the isolated session before assigning read-only work.
 - An empty answer or incomplete event stream leaves the review pending. A complete answer with unavailable usage is still usable.
 
 ## See time and token use

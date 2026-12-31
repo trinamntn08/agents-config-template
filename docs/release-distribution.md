@@ -2,7 +2,9 @@
 
 ## Untagged snapshots
 
-For the current `v0.0.x` series, use [local sync](../tools/agent_config/README.md#compare-and-update-projects) from a reviewed commit on `main`. Open a separate PR for each project that adopts the snapshot. Its lock records the version and exact source commit. Leave these snapshots untagged.
+The `v0.0.x` series is for untagged development snapshots. When the series began, [v1.4.0](https://github.com/trinamntn08/agents-config-template/releases/tag/v1.4.0) was the latest published stable release. See [GitHub Releases](https://github.com/trinamntn08/agents-config-template/releases) for the current stable release.
+
+Use [local sync](../tools/agent_config/README.md#compare-and-update-projects) from a reviewed commit on `main`. Preview the changes, run the target project's checks and offline verification, and open a separate PR for each adopting project. Its lock records the version and exact source commit.
 
 - For existing 1.x installations, first follow the [2.0.0 migration instructions](https://github.com/trinamntn08/agents-config-template/blob/67a3080d921906adf85046abc18806131eeb0768/tools/agent_config/README.md#rename-the-developer-roles) from a clean checkout of that template commit. Verify the intermediate installation.
 - For a 2.x pin, follow the [three-role upgrade](../tools/agent_config/README.md#upgrade-from-2x). For a four-field 3.0.0 preview lock, follow the [recovery procedure](../tools/agent_config/README.md#recover-a-preview-installation).
@@ -10,7 +12,7 @@ For the current `v0.0.x` series, use [local sync](../tools/agent_config/README.m
 
 ## Compare installed snapshots
 
-Run [Compare project snapshots](../.github/workflows/compare-projects.yml) from `main`. Leave **tag** blank to compare with the current `main` commit, or enter a release tag with a target registry. Select an enabled project, `all` or the legacy alias `both`.
+Run [Compare project snapshots](../.github/workflows/compare-projects.yml) from `main`. Leave **tag** blank to compare with the current `main` commit, or enter a release tag that contains `tools/agent_config/targets.toml`. Select an enabled project, `all` or the legacy alias `both`. For an older tag without a registry, use that tag's documented local verification procedure.
 
 The workflow runs sync with `--check` at the selected revision. A project with a different pin or changed managed files fails comparison. For a proposed update, run [local sync with `--dry-run`](../tools/agent_config/README.md#compare-and-update-projects).
 
