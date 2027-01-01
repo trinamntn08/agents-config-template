@@ -16,6 +16,40 @@ Use [AGENTS.md](../../AGENTS.md) for role selection and review triggers. Apply t
 
 Only the primary agent delegates. When a worker is unavailable, the primary agent can implement directly. Never replace a restricted role with a writable worker. For a dependent task or handoff, use one [task record](handoff_template.md).
 
+## Task worktrees
+
+For each task, the primary agent sets up or assigns a dedicated worktree and branch before the first edit. Assign one writing session at a time. Start with `git worktree list` and check the current branch and status. Reuse a client-provided worktree if it is exclusive to that session. For a new task in a detached worktree, the primary agent creates its branch there. Resume an existing task worktree after handoff or after confirming the previous writer has stopped. Reconcile its [task record](handoff_template.md) and existing edits before resuming.
+
+Check for [overlap](#overlapping-tasks) before choosing a base. For a new task, use the agreed base commit or the local default branch when no other base is specified. Choose an unused branch and a writable worktree path. For example, from the shared checkout:
+
+```sh
+git worktree add -b task/update-navigation ../project-update-navigation main
+```
+
+Each writer verifies its assigned path and branch and runs edits and task checks there. The primary agent performs Git writes in the relevant task worktree. Leave the shared checkout and other tasks' branches, staged changes and worktrees in place. If isolation is blocked, report the blocker before editing. Include the worktree path, branch, base and planned scope in the task record.
+
+### Branch and handoff examples
+
+Keep changes that should land together on one task branch. Give each separately deliverable task its own branch and worktree, even when one session handles several tasks in sequence.
+
+| Situation | Example and action |
+| --- | --- |
+| One session, one simple task | Fix a README typo on one task branch and check the wording and diff. |
+| One session, independent tasks | Fix a README link and an unrelated CLI error in separate worktrees and branches. Check each task independently. |
+| One session, related changes with one outcome | Keep a bug fix, its regression test and its documentation on one branch so they land together. |
+| One session, separate tasks with a dependency | Add a CLI option, then teach another tool to use it. Use separate branches and base the second on the agreed commit that adds the option. |
+| Different sessions, independent tasks | Let one session update navigation while another fixes exports. Give each its own worktree and branch. |
+| Different sessions, the same task | Keep one writer and give any read-only reviewer a fixed snapshot. After the first writer stops, an authorized successor can take over the existing worktree, branch and task record. |
+| Different sessions, overlapping tasks | If two tasks change the same API, agree on a contract owner and an order before editing it. Keep separate branches and worktrees. Start dependent work from the agreed commit. |
+
+## Overlapping tasks
+
+Compare planned paths, shared contracts and generated outputs with other local worktrees and the team task or pull request records available to you. The worktree list only covers this local repository. Record the owner, scope and any dependency where collaborators can see them.
+
+- Continue independent work in separate worktrees.
+- For shared files or contracts, agree on exclusive paths or assign one owner and sequence the dependent work. Base a dependent task on the agreed commit. If ownership or order is unresolved, pause overlapping edits and continue any independent work.
+- During authorized integration, resolve conflicts in the assigned worktree with the affected owners. Resolve shared template changes at the source, regenerate affected outputs, and run affected checks on the combined change. Apply the review rules to the integrated diff.
+
 ## Read-only assignments
 
 Use a fresh session for each independent assignment. Put everything in one brief. A missing fact costs another session. Provide the stable candidate, expected behavior, relevant paths and verification evidence, or the [task record](handoff_template.md) that holds them. Keep client restrictions active.
