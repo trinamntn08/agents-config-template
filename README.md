@@ -5,6 +5,7 @@ Shared agent roles, skills and project rules for **Codex**, **Claude Code** and 
 ## Features
 
 - Four shared skills for implementation, exploratory testing, review and orchestration. [Workflow guide](docs/agents/workflow.md#choose-the-workflow)
+- Automatic task branch and worktree allocation with reusable build directories and handoffs. [Worktree guide](docs/agents/workflow.md#task-worktrees)
 - Read-only sessions for independent testers and reviewers. [Role permissions](docs/agents/workflow.md#read-only-assignments)
 - Time and token reporting for multi-agent work. [Usage guide](docs/agents/workflow.md#report-task-usage)
 - Pinned configuration with offline verification and update previews. [Update guide](tools/agent_config/README.md#compare-and-update-projects)
