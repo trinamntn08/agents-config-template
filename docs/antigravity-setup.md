@@ -11,6 +11,7 @@
 - Investigate uncertain behavior using `project-test`.
 - Request independent review using `project-review`.
 - Coordinate parallel work or handoffs using `project-orchestrate`.
+- Ask `project-explain` to explain architecture or a module. Request a local view to expand module details.
 
 ## Read-only roles
 
@@ -20,7 +21,7 @@
 
 ## Verify the setup
 
-- Run the [configuration checks](../README.md#check-the-configuration). Confirm [three roles](../.agents/plugins/project/agents/) and [four skills](../.agents/skills/).
+- Run the [configuration checks](../README.md#check-the-configuration). Confirm [three roles](../.agents/plugins/project/agents/) and [five skills](../.agents/skills/).
 - **Optional CLI check** — Run `agy plugin validate .agents/plugins/project`, then `agy agents`.
 - **Search check** — Ask `reviewer` to locate a known function. If it fails, check [tool names](../.agents/plugins/project/agents/reviewer.md) even if validation passed.
 

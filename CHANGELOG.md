@@ -1,5 +1,9 @@
 # Agent configuration history
 
+## 0.0.3 (WIP)
+
+- Add a shared explanation skill for architecture, module responsibilities and code flows. An independent Python renderer opens a local HTML view with expandable module details. Save a project guide on request.
+
 ## 0.0.2 (WIP)
 
 Untagged development snapshot. See [GitHub Releases](https://github.com/trinamntn08/agents-config-template/releases) for the published stable versions.

@@ -4,7 +4,8 @@ Shared agent roles, skills and project rules for **Codex**, **Claude Code** and 
 
 ## Features
 
-- Four shared skills for implementation, exploratory testing, review and orchestration. [Workflow guide](docs/agents/workflow.md#choose-the-workflow)
+- Shared skills for implementation, exploratory testing, review, orchestration and visual explanations. [Workflow guide](docs/agents/workflow.md#choose-the-workflow)
+- Explain a system, module or code flow in chat. Ask for a local interactive view or a saved guide when you need one. [Explanation skill](.agents/skills/project-explain/SKILL.md)
 - Automatic task branch and worktree allocation with reusable build directories and handoffs. [Worktree guide](docs/agents/workflow.md#task-worktrees)
 - Read-only sessions for independent testers and reviewers. [Role permissions](docs/agents/workflow.md#read-only-assignments)
 - Time and token reporting for multi-agent work. [Usage guide](docs/agents/workflow.md#report-task-usage)
@@ -33,6 +34,6 @@ flowchart LR
 
 ## Check the configuration
 
-Run the [configuration checks](AGENTS.md#checks). This branch contains the untagged `v0.0.2` work-in-progress snapshot. To adopt a WIP snapshot, pin a reviewed commit from `main`. See [GitHub Releases](https://github.com/trinamntn08/agents-config-template/releases) for stable versions.
+Run the [configuration checks](AGENTS.md#checks). This branch contains the untagged `v0.0.3` work-in-progress snapshot. To adopt a WIP snapshot, pin a reviewed commit from `main`. See [GitHub Releases](https://github.com/trinamntn08/agents-config-template/releases) for stable versions.
 
 [Changelog](CHANGELOG.md) · [Snapshots, releases and migration](docs/release-distribution.md) · [Credits and notices](docs/provenance.md)

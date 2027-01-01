@@ -55,7 +55,7 @@ class InstalledProjectTests(unittest.TestCase):
         self.assertFalse((project / CONFIG / "targets.toml").exists())
         self.assertFalse((project / "tools/test_installed_project.py").exists())
         self.assertEqual({p.name for p in (project / CONFIG / "skills").glob("*.md")},
-                         {"implement.md", "orchestrate.md", "review.md", "test.md"})
+                         {"explain.md", "implement.md", "orchestrate.md", "review.md", "test.md"})
         self.assertEqual({p.name for p in (project / ".codex/agents").glob("*.toml")}, {"developer.toml"})
         self.assertEqual({p.name for p in (project / ".codex/read-only").glob("*.toml")},
                          {"reviewer.toml", "tester.toml"})
