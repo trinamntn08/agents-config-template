@@ -4,6 +4,8 @@ This template generates shared agent configuration. Edit [sources](../../tools/a
 
 ## developer
 
+This template uses Python and Git. Run the root checks in the assigned checkout. For an application, document its configure, build and test commands, worktree-local build and install paths, shared cache and concurrent job limit here. See [incremental builds](workflow.md#incremental-builds).
+
 For tool changes, use a temporary project and exercise the public CLI. Check normal and rejected inputs, file preservation and repeated runs. Keep generated output in sync. For an interface, verify the affected journey on the target platform. Use a separate tests-only assignment when shared acceptance cases benefit from independent authorship.
 
 ## tester
