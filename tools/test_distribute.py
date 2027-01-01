@@ -34,9 +34,8 @@ enabled = false
 
 
 def publish_main(root):
-    sha = commit(root)
-    git(root, "update-ref", "refs/remotes/origin/main", sha)
-    return sha
+    commit(root)
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
 
 
 class DistributionWorkflowTests(unittest.TestCase):
@@ -67,7 +66,8 @@ class DistributionTests(unittest.TestCase):
         (cls.template / VERSION).write_bytes(b"1.0.0\n")
         (cls.template / TARGETS).write_bytes(MATRIX.encode())
         git(cls.template, "init", "-q")
-        cls.old = publish_main(cls.template)
+        publish_main(cls.template)
+        cls.old = git(cls.template, "rev-parse", "HEAD")
         git(cls.template, "tag", "v1.0.0")
 
         (cls.consumer / PROFILE).parent.mkdir(parents=True)
@@ -81,7 +81,8 @@ class DistributionTests(unittest.TestCase):
         subprocess.run([sys.executable, "-B", cls.template / CONFIG / "sync.py", "--apply", cls.consumer],
                        capture_output=True, check=True)
         (cls.consumer / CONFIG / "sync.py").write_bytes(b'raise RuntimeError("untrusted")')
-        cls.base_sha = publish_main(cls.consumer)
+        publish_main(cls.consumer)
+        cls.base_sha = git(cls.consumer, "rev-parse", "HEAD")
         (cls.template / VERSION).write_bytes(b"1.1.0\n")
         with (cls.template / CONFIG / "roles.md").open("ab") as out:
             out.write(b"\nA new shared rule.\n")

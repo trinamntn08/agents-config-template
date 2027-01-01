@@ -31,7 +31,6 @@ def git(root, *args):
 def commit(root):
     git(root, "add", "-f", ".")
     git(root, "commit", "-qm", "Fixture")
-    return git(root, "rev-parse", "HEAD")
 
 
 def contents(root):
@@ -48,7 +47,8 @@ class SyncTests(unittest.TestCase):
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         (cls.template / "tools/private.py").write_text("private", encoding="utf-8")
         git(cls.template, "init", "-q")
-        cls.revision = commit(cls.template)
+        commit(cls.template)
+        cls.revision = git(cls.template, "rev-parse", "HEAD")
         cls.fixture = base / "consumer"
         (cls.fixture / "docs/agents").mkdir(parents=True)
         (cls.fixture / PROFILE).write_bytes(
@@ -68,8 +68,11 @@ class SyncTests(unittest.TestCase):
         self.source = base / "source"
         self.first = base / "first"
         self.second = base / "second"
-        for src, dst in ((self.template, self.source), (self.fixture, self.first), (self.fixture, self.second)):
-            shutil.copytree(src, dst)
+        shutil.copytree(self.template, self.source)
+        shutil.copytree(self.fixture, self.first)
+
+    def copy_second_project(self):
+        shutil.copytree(self.fixture, self.second)
 
     def cli(self, script, *args, success=True):
         result = subprocess.run([sys.executable, script, *args], cwd=self.first, capture_output=True,
@@ -211,7 +214,8 @@ class SyncTests(unittest.TestCase):
             self.assertEqual((self.first / name).read_bytes(), original[name])
         self.assertTrue((self.first / ".codex/agents/developer.toml").is_file())
         self.assertTrue((self.first / ".agents/skills/service-implement/SKILL.md").is_file())
-        git(self.first, "revert", "--no-edit", commit(self.first))
+        commit(self.first)
+        git(self.first, "revert", "--no-edit", "HEAD")
         self.assertEqual(contents(self.first), original)
 
     def test_v2_upgrade_protects_local_paths_and_dirty_files(self):
@@ -243,7 +247,8 @@ class SyncTests(unittest.TestCase):
             with self.subTest(path=name):
                 path = self.first / name
                 path.write_bytes(path.read_bytes().replace(b"Old", b"Edited") + b"\n")
-                revision = commit(self.first)
+                commit(self.first)
+                revision = git(self.first, "rev-parse", "HEAD")
                 self.assertIn("v2", self.sync("--dry-run", self.first, success=False))
                 git(self.first, "revert", "--no-edit", revision)
         git(self.first, "update-index", "--skip-worktree", names[0])
@@ -305,6 +310,7 @@ class SyncTests(unittest.TestCase):
                 self.assertEqual(contents(self.first), before)
 
     def test_copied_pin_is_not_proof_of_installation(self):
+        self.copy_second_project()
         self.sync("--apply", self.first)
         shutil.copyfile(self.first / LOCK, self.second / LOCK)
         (self.second / "docs/agents/ui.md").write_bytes(b"Local UI conventions")
@@ -454,7 +460,8 @@ class SyncTests(unittest.TestCase):
         commit(self.first)
         path = self.first / CONFIG / "roles.md"
         path.write_bytes(b"Overridden managed file")
-        revision = commit(self.first)
+        commit(self.first)
+        revision = git(self.first, "rev-parse", "HEAD")
         self.assertIn("installed snapshot differs", self.sync("--apply", self.first, success=False))
         self.assertEqual(path.read_bytes(), b"Overridden managed file")
         git(self.first, "revert", "--no-edit", revision)
@@ -535,7 +542,8 @@ class SyncTests(unittest.TestCase):
             with self.subTest(name=name):
                 path = self.first / name
                 path.write_bytes(path.read_bytes() + b"\nLocal edits")
-                revision = commit(self.first)
+                commit(self.first)
+                revision = git(self.first, "rev-parse", "HEAD")
                 git(self.first, "rm", "-q", "--", *names)
                 before = contents(self.first)
                 self.assertIn(name, self.sync("--apply", "--migrate-v2", self.first, success=False))
@@ -544,6 +552,7 @@ class SyncTests(unittest.TestCase):
                 git(self.first, "revert", "--no-edit", revision)
 
     def test_require_protection_for_adoption_but_allow_legacy_upgrades(self):
+        self.copy_second_project()
         self.sync("--apply", self.first)
         for root in (self.first, self.second):
             profile = root / PROFILE
@@ -559,6 +568,7 @@ class SyncTests(unittest.TestCase):
 
     def test_interrupted_sync_reports_partial_project_and_retries_safely(self):
         # Stop just before the second project's third file, after the first project completed.
+        self.copy_second_project()
         interrupt = """
 import runpy, sys
 from pathlib import Path
@@ -591,6 +601,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.cli(self.second / CONFIG / "verify.py")
 
     def test_release_snapshot_and_local_rules(self):
+        self.copy_second_project()
         profile = self.second / PROFILE
         profile.write_bytes(profile.read_bytes().replace(b"service", b"client"))
         before = contents(self.first)
@@ -639,6 +650,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertFalse(self.sync("--apply", self.first, self.second).strip())
 
     def test_sync_pins_clang_format_default_but_keeps_project_styles(self):
+        self.copy_second_project()
         local = b"BasedOnStyle: Google\r\n"
         (self.second / ".clang-format").write_bytes(local)
         self.assertIn(str(self.first / ".clang-format"), self.sync("--dry-run", self.first, self.second))
@@ -674,6 +686,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertEqual(contents(self.first), original)
 
     def test_preview_check_and_invalid_second_project_never_write(self):
+        self.copy_second_project()
         before = contents(self.first)
         self.assertIn("template.lock.toml", self.sync("--dry-run", self.first))
         self.assertIn("template.lock.toml", self.sync("--check", self.first, success=False))
@@ -779,6 +792,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertIn("Merging into main requires separate authorization and the pushed", shared)
 
     def test_ignored_new_target_blocks_all_writes(self):
+        self.copy_second_project()
         ignore = self.second / ".gitignore"
         ignore.write_bytes(b"AGENTS.md\ndocs/agents/template.lock.toml\n")
         before = contents(self.first), contents(self.second)
@@ -801,6 +815,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             self.assertEqual(contents(self.second), before)
 
     def test_dirty_source_and_local_edits_are_preserved(self):
+        self.copy_second_project()
         before = contents(self.first)
         version = self.source / CONFIG / "VERSION"
         version.write_bytes(b"9.9.9\n")
@@ -820,6 +835,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertEqual(local.read_bytes(), b"untracked")
 
     def test_reject_wrong_roots_redirects_and_stale_roles(self):
+        self.copy_second_project()
         self.assertIn("cannot be its own target", self.sync("--apply", self.source, success=False))
         self.assertIn("Expected a Git checkout root", self.sync("--apply", self.first / "docs", success=False))
         old = self.second / ".codex/read-only/graph-tester.toml"
