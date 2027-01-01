@@ -5,7 +5,7 @@ Shared agent roles, skills and project rules for **Codex**, **Claude Code** and 
 ## Features
 
 - Shared skills for implementation, exploratory testing, review, orchestration and visual explanations. [Workflow guide](docs/agents/workflow.md#choose-the-workflow)
-- Explain a system, module or code flow in chat. Ask for a local interactive view or a saved guide when you need one. [Explanation skill](.agents/skills/project-explain/SKILL.md)
+- Ask for a system, module or code-flow explanation. With Archify installed, the Explain skill opens an interactive diagram by default. Say text only to stay in chat. [Explanation skill](.agents/skills/project-explain/SKILL.md)
 - Automatic task branch and worktree allocation with reusable build directories and handoffs. [Worktree guide](docs/agents/workflow.md#task-worktrees)
 - Read-only sessions for independent testers and reviewers. [Role permissions](docs/agents/workflow.md#read-only-assignments)
 - Time and token reporting for multi-agent work. [Usage guide](docs/agents/workflow.md#report-task-usage)
