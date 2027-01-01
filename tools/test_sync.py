@@ -436,12 +436,20 @@ class SyncTests(unittest.TestCase):
         profile.write_bytes(profile.read_bytes().replace(b'slug = "service"', b'slug = "renamed"'))
         preview = self.sync("--dry-run", self.first)
         retired = [line for line in preview.splitlines() if line.startswith((".agents/", ".claude/"))]
-        self.assertEqual(len(retired), 11)
+        expected = [f"{folder}/skills/service-{skill}/SKILL.md"
+                    for folder in (".agents", ".claude")
+                    for skill in ("explain", "implement", "orchestrate", "review", "test")]
+        expected.extend(f".agents/plugins/service/agents/{role}.md"
+                        for role in ("developer", "tester", "reviewer"))
+        self.assertCountEqual(retired, expected)
         git(self.first, "rm", "-q", "--", *retired)
         self.sync("--apply", self.first)
         commit(self.first)
         self.cli(self.first / CONFIG / "verify.py")
         self.sync("--check", self.first)
+        for folder in (".agents", ".claude"):
+            skill = self.first / folder / "skills/renamed-explain/SKILL.md"
+            self.assertIn(b'name: "renamed-explain"', skill.read_bytes())
         # The next release changes a file whose path carries the prefix.
         version = self.source / CONFIG / "VERSION"
         major, minor, patch = version.read_text(encoding="utf-8").split(".")

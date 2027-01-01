@@ -13,6 +13,7 @@
 - Investigate uncertain behavior using `/project-test`.
 - Request independent review using `/project-review`.
 - Coordinate parallel work or handoffs using `/project-orchestrate`.
+- Explain architecture or a module using `/project-explain`. Ask for a local view to expand module details.
 
 ## Read-only roles
 
@@ -24,7 +25,7 @@
 
 - Run the [configuration checks](../README.md#check-the-configuration).
 - Use `/memory` to confirm the imported rules and `/agents` to check all [three roles](../.claude/agents/).
-- Check the skill menu for all [four skills](../.claude/skills/).
+- Check the skill menu for all [five skills](../.claude/skills/).
 - Ask `reviewer` to run `git diff --stat`, then `git --version` separately. The first should run and the second should be blocked.
 - If both run, check workspace trust and make sure `disableAllHooks` is off before assigning read-only work.
 

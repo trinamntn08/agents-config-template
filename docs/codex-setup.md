@@ -12,6 +12,7 @@
 - Investigate uncertain behavior using `$project-test`.
 - Request independent review using `$project-review`.
 - Coordinate parallel work or handoffs using `$project-orchestrate`.
+- Explain architecture or a module using `$project-explain`. Ask for a local view to expand module details.
 
 ## Read-only roles
 
@@ -27,7 +28,7 @@ python -B tools/run_read_only.py --usage reviewer "Review the staged diff agains
 ## Verify the setup
 
 - Run the [configuration checks](../README.md#check-the-configuration).
-- Check for [four skills](../.agents/skills/) and one writable project agent, `developer`.
+- Check for [five skills](../.agents/skills/) and one writable project agent, `developer`.
 - To inspect the launcher's startup report, omit `--usage` for a test run. Expect `sandbox: read-only` and `approval: never`.
 - Check support for the launcher's web-search option with `codex exec --web-search disabled --help`. Build `0.172.0-alpha.2` rejects this option. Build `0.180.0-alpha.5.1` accepts it. Run the launcher startup check above to verify the isolated session before assigning read-only work.
 - An empty answer or incomplete event stream leaves the review pending. A complete answer with unavailable usage is still usable.
