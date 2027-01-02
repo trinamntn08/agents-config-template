@@ -1,5 +1,11 @@
 # Agent configuration history
 
+## 0.1.0
+
+- Publish the shared configuration from the 0.0.x snapshots as a stable release. Projects pinned to 0.0.x can [sync from the tag](docs/release-distribution.md#untagged-snapshots).
+- Open interactive Archify diagrams by default for architecture, module and code-flow explanations when Archify is installed.
+- Allocate and reuse isolated task worktrees while preserving compatible build outputs.
+
 ## 0.0.3 (WIP)
 
 - Add a shared explanation skill for architecture, module responsibilities and code flows. An independent Python renderer opens a local HTML view with expandable module details. Save a project guide on request.

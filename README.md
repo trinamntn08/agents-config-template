@@ -34,6 +34,6 @@ flowchart LR
 
 ## Check the configuration
 
-Run the [configuration checks](AGENTS.md#checks). This branch contains the untagged `v0.0.3` work-in-progress snapshot. To adopt a WIP snapshot, pin a reviewed commit from `main`. See [GitHub Releases](https://github.com/trinamntn08/agents-config-template/releases) for stable versions.
+Run the [configuration checks](AGENTS.md#checks). Use [GitHub Releases](https://github.com/trinamntn08/agents-config-template/releases) to select a stable version. Projects on the `0.0.x` snapshots can [upgrade to `v0.1.0`](docs/release-distribution.md#untagged-snapshots).
 
 [Changelog](CHANGELOG.md) · [Snapshots, releases and migration](docs/release-distribution.md) · [Credits and notices](docs/provenance.md)

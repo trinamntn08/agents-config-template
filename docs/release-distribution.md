@@ -7,8 +7,8 @@ The `v0.0.x` series is for untagged development snapshots. When the series began
 Use [local sync](../tools/agent_config/README.md#compare-and-update-projects) from a reviewed commit on `main`. Preview the changes, run the target project's checks and offline verification, and open a separate PR for each adopting project. Its lock records the version and exact source commit.
 
 - For existing 1.x installations, first follow the [2.0.0 migration instructions](https://github.com/trinamntn08/agents-config-template/blob/67a3080d921906adf85046abc18806131eeb0768/tools/agent_config/README.md#rename-the-developer-roles) from a clean checkout of that template commit. Verify the intermediate installation.
-- For a 2.x pin, follow the [three-role upgrade](../tools/agent_config/README.md#upgrade-from-2x). For a four-field 3.0.0 preview lock, follow the [recovery procedure](../tools/agent_config/README.md#recover-a-preview-installation).
-- When stable releases resume, migrate each untagged installation locally to the first compatible tagged snapshot before using automated updates.
+- For a 2.x pin, use a clean checkout of commit `a09b3c198ec15e0fbf5191a6653d30c81ad16395` and follow its [three-role upgrade](https://github.com/trinamntn08/agents-config-template/blob/a09b3c198ec15e0fbf5191a6653d30c81ad16395/tools/agent_config/README.md#upgrade-from-2x). This produces a 0.0.3 pin. For a four-field 3.0.0 preview lock, follow the [recovery procedure](../tools/agent_config/README.md#recover-a-preview-installation).
+- For an existing `0.0.x` pin, check out `v0.1.0` and run the [local sync procedure](../tools/agent_config/README.md#compare-and-update-projects). Merge the verified project update before using automated distribution, which requires an existing tagged pin.
 
 ## Compare installed snapshots
 

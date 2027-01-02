@@ -91,14 +91,15 @@ class SyncTests(unittest.TestCase):
             path.write_bytes(f"{version}\n".encode())
             commit(self.source)
 
-    def test_wip_template_metadata(self):
+    def test_stable_template_metadata(self):
         version = (Path(__file__).parent / "agent_config/VERSION").read_text().strip()
         plugin = Path(__file__).parents[1] / ".agents/plugins/project/plugin.json"
-        self.assertRegex(version, r"^0\.0\.[1-9][0-9]*$")
+        self.assertRegex(version, r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$")
+        self.assertFalse(version.startswith("0.0."))
         self.assertEqual(json.loads(plugin.read_text(encoding="utf-8"))["version"], version)
 
-    def test_wip_rename_and_next_patch(self):
-        for version in ("3.0.0", "0.0.1", "0.0.2"):
+    def test_wip_rename_and_stable_upgrade(self):
+        for version in ("3.0.0", "0.0.1", "0.0.2", "0.1.0"):
             self.set_version(version)
             self.sync("--apply", self.first)
             commit(self.first)
