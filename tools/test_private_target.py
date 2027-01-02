@@ -29,6 +29,22 @@ class PrivateTargetTests(unittest.TestCase):
         self.assertLess(text.index("id: scene_read"), text.index("id: plan"))
         self.assertLess(text.index("id: plan"), text.index("permission-contents: write"))
 
+    def test_private_publication_suppresses_pull_urls_and_errors(self):
+        text = (WORKFLOWS / "distribute-release.yml").read_text(encoding="utf-8")
+        step = text.split("\n      - name: Open or reuse the update PR\n", 1)[1]
+        self.assertIn("PROJECT: ${{ matrix.name }}", step)
+        self.assertIn('if [[ "${PROJECT,,}" == smartscene ]]; then', step)
+        self.assertIn("if ! publish >/dev/null 2>&1; then", step)
+        self.assertIn('echo "::error::Private project publication failed.', step)
+        self.assertIn('else\n            publish | tee -a "$GITHUB_STEP_SUMMARY"', step)
+
+    def test_smartscene_diagnostics_are_private_regardless_of_registry_casing(self):
+        expected = {"compare-projects.yml": 1, "distribute-release.yml": 2}
+        for workflow, guards in expected.items():
+            with self.subTest(workflow=workflow):
+                text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
+                self.assertEqual(text.count('if [[ "${PROJECT,,}" == smartscene ]]; then'), guards)
+
     def test_compare_uses_selected_registry_and_same_revision_for_sync(self):
         text = (WORKFLOWS / "compare-projects.yml").read_text(encoding="utf-8")
         self.assertIn("distribute.py compare-targets", text)

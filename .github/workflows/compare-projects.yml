@@ -86,7 +86,7 @@ jobs:
         env:
           PROJECT: ${{ matrix.name }}
         run: |
-          if [[ "$PROJECT" == SmartScene ]]; then
+          if [[ "${PROJECT,,}" == smartscene ]]; then
             if ! python -B template/tools/agent_config/sync.py --check project >/dev/null 2>&1; then
               echo "::error::Private snapshot comparison failed. Run the comparison locally for details."
               exit 1

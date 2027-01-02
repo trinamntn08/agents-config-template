@@ -50,6 +50,8 @@ class PublishTests(unittest.TestCase):
         self.change_ref = False
         self.change_on_retry = {}
         self.move_main = False
+        self.branch = BRANCH
+        self.repository = REPO
 
     def metadata(self, name):
         return dict(mode="100644", sha256=hashlib.sha256((self.target / name).read_bytes()).hexdigest())
@@ -57,7 +59,7 @@ class PublishTests(unittest.TestCase):
     def request(self, method, path, body=None, headers=None):
         self.assertIn(method, ("GET", "POST"))
         self.assertEqual(headers["Authorization"], "Bearer test-token")
-        self.assertTrue(path.startswith(f"/repos/{REPO}/"))
+        self.assertTrue(path.startswith(f"/repos/{self.repository}/"))
         endpoint = path.split("/", 4)[-1]
         if method == "POST":
             self.posts.append((endpoint, json.loads(body)))
@@ -69,7 +71,7 @@ class PublishTests(unittest.TestCase):
             return Mock(status=403, read=lambda: b"test-token")
         if endpoint == "git/ref/heads/main":
             data = {"object": {"sha": self.base}}
-        elif endpoint == f"git/ref/heads/{BRANCH}":
+        elif endpoint == f"git/ref/heads/{self.branch}":
             if not self.ref:
                 return Mock(status=404, read=lambda: b"")
             data = {"object": {"sha": self.ref}}
@@ -102,7 +104,7 @@ class PublishTests(unittest.TestCase):
                     pull(2, "automation/agents-config-v1.2.0"),
                     pull(4, "automation/agents-config-v1.0.2", "fork/SmartSmash")]
         elif endpoint == "pulls":
-            data = pull(3, BRANCH)
+            data = pull(3, self.branch)
             self.existing = [data]
         else:
             self.fail(endpoint)
@@ -149,6 +151,39 @@ class PublishTests(unittest.TestCase):
         self.posts.clear()
         self.assertEqual(self.cli(), URL)
         self.assertTrue(all(path == "git/trees" for path, _ in self.posts))
+
+    def test_create_and_retry_a_same_version_snapshot(self):
+        commit = "b" * 40
+        self.branch = "automation/agents-config-snapshot-" + commit
+        (self.target / VERSION).write_bytes(b"0.1.0\n")
+        (self.target / LOCK).write_text(
+            f'source = "trinamntn08/agents-config-template"\nversion = "0.1.0"\ncommit = "{commit}"\n',
+            encoding="utf-8")
+        self.plan.update(version="0.1.0", previous_version="0.1.0", snapshot_commit=commit,
+                         files=[LOCK], manifest={LOCK: self.metadata(LOCK)})
+        with patch.dict(self.plan, {"snapshot_commit": "c" * 40}):
+            self.assertIn("lock", self.cli(False).lower())
+        self.assertFalse(self.posts)
+        self.assertEqual(self.cli(), URL)
+        pr = self.posts[-1][1]
+        self.assertEqual(pr["head"], self.branch)
+        self.assertIn(commit, pr["body"])
+        self.assertIn("v0.1.0", pr["title"])
+        self.posts.clear()
+        self.assertEqual(self.cli(), URL)
+        self.assertEqual([path for path, _ in self.posts], ["git/trees"])
+        self.posts.clear()
+        self.commit["tree"]["sha"] = "human-edits"
+        self.assertIn("branch", self.cli(False))
+        self.assertEqual([path for path, _ in self.posts], ["git/trees"])
+
+    def test_create_and_retry_with_canonical_repository_name_from_github(self):
+        self.repository = self.plan["repository"] = REPO.lower()
+        self.assertEqual(self.cli(), URL)
+        self.assertIn("#1", self.posts[-1][1]["body"])
+        self.posts.clear()
+        self.assertEqual(self.cli(), URL)
+        self.assertEqual([path for path, _ in self.posts], ["git/trees"])
 
     def test_retry_rechecks_live_pull_and_main_after_branch_validation(self):
         self.assertEqual(self.cli(), URL)
