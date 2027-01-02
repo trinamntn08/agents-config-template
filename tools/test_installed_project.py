@@ -1,5 +1,6 @@
 """Install the working template into a staged project with no template access."""
 
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -63,7 +64,10 @@ class InstalledProjectTests(unittest.TestCase):
         run(CONFIG + "/generate.py", "--check")
         run("tools/check_agents.py")
         run(verify)
-        run("-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py")
+        if os.environ.get("AGENT_CONFIG_INSTALLED_SMOKE_ONLY") == "1":
+            run("tools/test_check_agents.py", "AgentChecks.test_shared_setup")
+        else:
+            run("-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py")
 
         reference = project / "docs/agents/testing.md"
         original = reference.read_bytes()

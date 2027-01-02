@@ -34,6 +34,10 @@ flowchart LR
 
 ## Check the configuration
 
+During development, run the [affected test modules](tools/agent_config/README.md#choose-the-tests). Use the full suite before committing changes to tools, templates or tests.
+
+CI checks generated configuration and stages an offline installation smoke test when changes are limited to `README.md`, `CHANGELOG.md` and Markdown under `docs/`. Other changes, weekly runs and manual runs exercise the full Linux and Windows matrix. Release validation runs the full staged installation suite.
+
 Run the [configuration checks](AGENTS.md#checks). Use [GitHub Releases](https://github.com/trinamntn08/agents-config-template/releases) to select a stable version. Projects on the `0.0.x` snapshots can [upgrade to `v0.1.0`](docs/release-distribution.md#untagged-snapshots).
 
 [Changelog](CHANGELOG.md) · [Snapshots, releases and migration](docs/release-distribution.md) · [Credits and notices](docs/provenance.md)
