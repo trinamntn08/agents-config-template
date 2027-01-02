@@ -41,7 +41,8 @@ def publish_main(root):
 class DistributionWorkflowTests(unittest.TestCase):
     def setUp(self):
         workflow = Path(__file__).resolve().parents[1] / ".github/workflows/distribute-release.yml"
-        validate_job = workflow.read_text(encoding="utf-8").split("\n  validate:\n", 1)[1]
+        self.workflow = workflow.read_text(encoding="utf-8")
+        validate_job = self.workflow.split("\n  validate:\n", 1)[1]
         self.guard = validate_job.split("\n    runs-on:", 1)[0]
 
     def test_validation_admits_the_public_template(self):
@@ -53,6 +54,18 @@ class DistributionWorkflowTests(unittest.TestCase):
         self.assertIn("github.event_name == 'release' && !github.event.release.prerelease", self.guard)
         self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
                       self.guard)
+
+    def test_pushes_preview_snapshots_by_default(self):
+        self.assertIn("push:\n    branches: [main]", self.workflow)
+        self.assertIn("github.event_name == 'push'", self.guard)
+        self.assertIn("vars.AGENT_SNAPSHOT_AUTO_PUBLISH == 'true'", self.workflow)
+        self.assertIn("github.event.inputs.dry_run == 'false'", self.workflow)
+        self.assertIn("type: boolean\n        default: true", self.workflow)
+        self.assertIn('elif [[ "$PUBLISH" != true ]]; then', self.workflow)
+
+    def test_distinct_snapshot_commits_have_distinct_concurrency_groups(self):
+        group = next(line for line in self.workflow.splitlines() if line.strip().startswith("group: agents-"))
+        self.assertIn("github.event.release.tag_name || inputs.tag || needs.validate.outputs.commit", group)
 
 
 class DistributionTests(unittest.TestCase):
@@ -98,9 +111,9 @@ class DistributionTests(unittest.TestCase):
         shutil.copytree(self.template, self.source)
         shutil.copytree(self.consumer, self.target)
 
-    def cli(self, command, *, tag="v1.1.0", project="SmartSmash", registry=None, error=None):
+    def cli(self, command, *, tag="v1.1.0", project="SmartSmash", registry=None, error=None, snapshot=False):
         args = [sys.executable, "-B", self.source / CONFIG / "distribute.py", command, "--project", project]
-        args.extend(["--registry", registry] if registry else ["--tag", tag])
+        args.extend(["--registry", registry] if registry else ["--snapshot"] if snapshot else ["--tag", tag])
         if command == "prepare":
             args.extend(["--target", self.target, "--output", self.output])
         result = subprocess.run(args, cwd=self.source, capture_output=True, encoding="utf-8")
@@ -236,6 +249,85 @@ class DistributionTests(unittest.TestCase):
         self.cli("prepare", error=str(self.target / ".claude/agents/developer.md"))
         self.assertEqual(contents(self.target), before)
         self.assertFalse(self.output.exists())
+
+    def start_snapshot(self):
+        git(self.source, "checkout", "--detach", self.old)
+        (self.source / VERSION).write_bytes(b"0.1.0\n")
+        # This branch represents the published v0.1.0 and its main-line descendants.
+        publish_main(self.source)
+        git(self.source, "tag", "v0.1.0")
+        # Install the baseline in a fresh project so the legacy 1.x fixture never needs a migration.
+        self.target = self.target.with_name("snapshot-consumer")
+        self.target.mkdir()
+        for path in (PROFILE, "AGENTS.md"):
+            (self.target / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(self.consumer / path, self.target / path)
+        git(self.target, "init", "-q")
+        git(self.target, "remote", "add", "origin", f"https://github.com/{REPO}.git")
+        commit(self.target)
+        subprocess.run([sys.executable, "-B", self.source / CONFIG / "sync.py", "--apply", self.target],
+                       capture_output=True, check=True)
+        publish_main(self.target)
+        with (self.source / CONFIG / "roles.md").open("ab") as out:
+            out.write(b"\nSnapshot rule.\n")
+        publish_main(self.source)
+        return git(self.source, "rev-parse", "HEAD")
+
+    def test_snapshot_and_upgrade_to_next_tag(self):
+        commit_sha = self.start_snapshot()
+        git(self.source, "update-ref", "refs/remotes/origin/main", "v0.1.0^{commit}")
+        self.cli("targets", snapshot=True, error="origin/main")
+        git(self.source, "update-ref", "refs/remotes/origin/main", commit_sha)
+        self.assertEqual(self.cli("targets", snapshot=True), {"include": [PROJECT]})
+        report = self.cli("prepare", snapshot=True)
+        self.assertEqual(report["version"], "0.1.0")
+        self.assertEqual(report["previous_version"], "0.1.0")
+        self.assertEqual(report["snapshot_commit"], commit_sha)
+        self.assertIn(LOCK, report["files"])
+        self.assertNotIn(VERSION, report["files"])
+        self.assertIn(b"Snapshot rule.", (self.target / "AGENTS.md").read_bytes())
+        self.assertEqual(tomllib.loads((self.target / LOCK).read_text())["commit"], commit_sha)
+        publish_main(self.target)
+        self.output.unlink()
+        self.assertEqual(self.cli("prepare", snapshot=True)["files"], [])
+        self.output.unlink()
+        lock = self.target / LOCK
+        valid = lock.read_bytes()
+        lock.write_bytes(valid.replace(commit_sha.encode(), self.old.encode()))
+        publish_main(self.target)
+        self.cli("prepare", snapshot=True, error="trusted main snapshot")
+        self.assertFalse(self.output.exists())
+        lock.write_bytes(valid)
+        publish_main(self.target)
+        git(self.source, "checkout", "--detach", "v0.1.0")
+        self.cli("prepare", tag="v0.1.0", error="ancestor")
+
+        git(self.source, "checkout", "--detach", commit_sha)
+        (self.source / "side-branch").write_text("Merged side history", encoding="utf-8")
+        commit(self.source)
+        side = git(self.source, "rev-parse", "HEAD")
+        git(self.source, "checkout", "--detach", commit_sha)
+        git(self.source, "-c", "user.name=Test", "-c", "user.email=test@example.com",
+            "merge", "--no-ff", "-s", "ours", "-m", "Merge reviewed changes", side)
+        latest = git(self.source, "rev-parse", "HEAD")
+        git(self.source, "update-ref", "refs/remotes/origin/main", latest)
+        git(self.source, "checkout", "--detach", side)
+        self.cli("targets", snapshot=True, error="origin/main")
+        git(self.source, "checkout", "--detach", latest)
+        report = self.cli("prepare", snapshot=True)
+        self.assertEqual(report["snapshot_commit"], latest)
+        self.assertEqual(tomllib.loads(lock.read_text())["commit"], latest)
+        publish_main(self.target)
+        self.output.unlink()
+
+        (self.source / VERSION).write_bytes(b"0.1.1\n")
+        publish_main(self.source)
+        git(self.source, "tag", "v0.1.1")
+        report = self.cli("prepare", tag="v0.1.1")
+        self.assertEqual(report["version"], "0.1.1")
+        self.assertEqual(report["previous_version"], "0.1.0")
+        self.assertIn(VERSION, report["files"])
+        self.assertNotIn("snapshot_commit", report)
 
     def test_reject_downgrade_and_changed_pin(self):
         lock = self.target / LOCK

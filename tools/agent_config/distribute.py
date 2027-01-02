@@ -44,16 +44,27 @@ def tagged(tag):
     return git(ROOT, "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}").strip()
 
 
-def validate_release(tag):
-    if version(tag)[:2] == (0, 0):
-        raise ValueError("WIP snapshots require local sync from a reviewed commit")
+def on_main(commit):
+    return commit in git(ROOT, "rev-list", "--first-parent", "refs/remotes/origin/main").splitlines()
+
+
+def validate_source(tag):
     head = sync.revision(ROOT)
-    if tagged(tag) != head:
-        raise ValueError("Release tag must point to template HEAD")
-    if git(ROOT, "merge-base", head, "refs/remotes/origin/main").strip() != head:
-        raise ValueError("Release must be on origin/main")
-    if (ROOT / verify.VERSION).read_text(encoding="utf-8").strip() != tag[1:]:
-        raise ValueError("Tag does not match VERSION")
+    if tag is None:
+        anchor = tagged(f"v{publish.SNAPSHOT_VERSION}")
+        if not on_main(head) or git(ROOT, "merge-base", anchor, head).strip() != anchor:
+            raise ValueError("Snapshot must be on origin/main after the snapshot version tag")
+        expected = publish.SNAPSHOT_VERSION
+    else:
+        if version(tag)[:2] == (0, 0):
+            raise ValueError("WIP snapshots require local sync from a reviewed commit")
+        if tagged(tag) != head:
+            raise ValueError("Release tag must point to template HEAD")
+        if git(ROOT, "merge-base", head, "refs/remotes/origin/main").strip() != head:
+            raise ValueError("Release must be on origin/main")
+        expected = tag[1:]
+    if (ROOT / verify.VERSION).read_text(encoding="utf-8").strip() != expected:
+        raise ValueError(f"Expected VERSION {expected}")
     if git(ROOT, "status", "--porcelain"):
         raise ValueError("Use a clean template checkout")
     # Status alone can miss edits to the target allowlist or shared files.
@@ -89,17 +100,25 @@ def synchronize(source, mode, target):
         raise ValueError(f"Sync {mode} failed (drift or invalid input): {result.stderr or result.stdout}")
 
 
-def check_pin(target, tag):
+def check_pin(target, expected, head, *, snapshot):
     lock = tomllib.loads((target / verify.LOCK).read_text(encoding="utf-8"))
     old = lock["version"]
-    if version(f"v{old}") > version(tag):
+    if version(f"v{old}") > version(f"v{expected}"):
         raise ValueError("Refusing to downgrade the installed release")
-    commit = tagged(f"v{old}")
-    if lock["source"] != verify.SOURCE or lock["commit"] != commit:
-        raise ValueError("Lock source or commit does not match its tag")
-    if git(ROOT, "merge-base", commit, "HEAD").strip() != commit:
-        raise ValueError("Pinned release is not an ancestor of this release")
-    if tag == f"v{old}":
+    if snapshot and old != expected:
+        raise ValueError(f"Install the tagged v{expected} baseline before syncing development snapshots")
+    anchor = tagged(f"v{old}")
+    commit = lock["commit"]
+    if lock["source"] != verify.SOURCE or not isinstance(commit, str) or not re.fullmatch(r"[a-f0-9]{40}", commit):
+        raise ValueError("Invalid lock source or commit")
+    if commit != anchor:
+        # Only the fixed development version may use a pin beyond its tagged baseline.
+        if (old != publish.SNAPSHOT_VERSION or not on_main(commit)
+                or git(ROOT, "merge-base", anchor, commit).strip() != anchor):
+            raise ValueError("Lock commit is neither the version tag nor a trusted main snapshot")
+    if git(ROOT, "merge-base", commit, head).strip() != commit:
+        raise ValueError("Pinned commit is not an ancestor of the selected template revision")
+    if commit == head:
         synchronize(ROOT, "--check", target)
     else:
         # A local clone uses only the template's objects and leaves its worktrees untouched.
@@ -108,7 +127,7 @@ def check_pin(target, tag):
             git(ROOT, "clone", "--shared", "--no-checkout", str(ROOT), str(previous))
             git(previous, "checkout", "--detach", commit)
             synchronize(previous, "--check", target)
-    return old
+    return old, commit
 
 
 def local_rules(target):
@@ -131,21 +150,26 @@ def prepare(target, tag, repository):
         path = target / relative
         if path.resolve() != path or not path.is_file():
             raise ValueError(f"Invalid or redirected project input: {relative}")
-    old = check_pin(target, tag)
+    source = sync.revision(ROOT)
+    expected = publish.SNAPSHOT_VERSION if tag is None else tag[1:]
+    old, installed = check_pin(target, expected, source, snapshot=tag is None)
     before = local_rules(target)
     allowed = verify.SNAPSHOT | {verify.LOCK} | {name for name, _ in generate.render(target)}
-    if old != tag[1:]:
+    if installed != source:
         synchronize(ROOT, "--apply", target)
         synchronize(ROOT, "--check", target)
     entries = git(target, *status).split("\0")
     files = sorted(entry[3:] for entry in entries if entry)
     if (any(entry[:3] not in (" M ", "?? ") for entry in entries if entry)
             or set(files) - allowed or local_rules(target) != before
-            or (old != tag[1:] and verify.LOCK not in files)):
+            or (installed != source and verify.LOCK not in files)):
         raise ValueError("Unexpected change outside the managed update")
     manifest = {name: publish.read_file(target, name)[0] for name in files}
-    return dict(repository=repository, branch="main", base_sha=head, version=tag[1:],
+    plan = dict(repository=repository, branch="main", base_sha=head, version=expected,
                 previous_version=old, files=files, manifest=manifest)
+    if tag is None:
+        plan["snapshot_commit"] = source
+    return plan
 
 
 def main():
@@ -156,7 +180,9 @@ def main():
         if name == "compare-targets":
             command.add_argument("--registry", type=Path, required=True)
         else:
-            command.add_argument("--tag", required=True)
+            source = command.add_mutually_exclusive_group(required=True)
+            source.add_argument("--tag")
+            source.add_argument("--snapshot", action="store_true", help="Distribute this reviewed main commit")
         command.add_argument("--project", required=True)
         if name == "prepare":
             command.add_argument("--target", type=Path, required=True)
@@ -168,7 +194,7 @@ def main():
                 raise ValueError("Refusing redirected target registry")
             registry = tomllib.loads(args.registry.read_text(encoding="utf-8"))["targets"]
         else:
-            registry = validate_release(args.tag)
+            registry = validate_source(args.tag)
         selected = targets(registry, args.project)
         if args.command != "prepare":
             print(json.dumps({"include": selected}))
