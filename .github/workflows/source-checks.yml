@@ -5,40 +5,120 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '46 3 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  source-checks:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            python: "3.11"
-          # Reading compressed Codex sessions needs Python 3.14.
-          - os: ubuntu-latest
-            python: "3.14"
-          # The tools have Windows-only paths. Its temporary folder also has a short name.
-          - os: windows-latest
-            python: "3.11"
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.changes.outputs.full }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Keep the parent so the whitespace check sees only the latest change.
           fetch-depth: 2
+      - name: Select checks from changed files
+        id: changes
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          full=true
+          base=
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              # Compare the checked-out merge result with its base parent.
+              if git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+                base=$(git rev-parse --verify HEAD^1 2>/dev/null || true)
+              fi
+              ;;
+            push) base="$BEFORE_SHA" ;;
+          esac
+
+          # Run the full matrix when the comparison is unavailable or empty.
+          if [[ -n "$base" ]] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            changed=$(mktemp)
+            trap 'rm -f -- "$changed"' EXIT
+            if git diff --name-only --no-renames -z "$base" HEAD -- >"$changed" && [[ -s "$changed" ]]; then
+              full=false
+              while IFS= read -r -d '' path; do
+                case "$path" in
+                  README.md|CHANGELOG.md|docs/*.md) ;;
+                  *) full=true; break ;;
+                esac
+              done <"$changed"
+            fi
+          fi
+          echo "full=$full" >>"$GITHUB_OUTPUT"
+
+  source-checks:
+    name: source-checks (ubuntu-latest, 3.11)
+    needs: select
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Require check selection
+        if: needs.select.result != 'success'
+        run: exit 1
+      - *checkout
+      - &python311
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - &check_generated
+        run: python tools/agent_config/generate.py --check
+      - &check_agents
+        run: python tools/check_agents.py
+      - name: Check the staged installation for a documentation change
+        if: needs.select.outputs.full == 'false'
+        env:
+          AGENT_CONFIG_INSTALLED_SMOKE_ONLY: '1'
+        run: python -B -m unittest discover -s tools -p 'test_installed_project.py'
+      - if: needs.select.outputs.full != 'false'
+        run: python -B -m unittest discover -s tools
+      - &check_whitespace
+        run: git show --diff-merges=first-parent --check --oneline HEAD
+
+  python-314:
+    name: source-checks (ubuntu-latest, 3.14)
+    needs: select
+    if: needs.select.outputs.full != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      # Reading compressed Codex sessions needs Python 3.14.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ matrix.python }}
-      - run: python tools/agent_config/generate.py --check
-      - run: python tools/check_agents.py
-      - run: python -B -m unittest discover -s tools
-      - run: git show --diff-merges=first-parent --check --oneline HEAD
+          python-version: "3.14"
+      - *check_generated
+      - *check_agents
+      - &run_tests
+        run: python -B -m unittest discover -s tools
+      - *check_whitespace
+
+  windows:
+    name: source-checks (windows-latest, 3.11)
+    needs: select
+    if: needs.select.outputs.full != 'false'
+    # The tools have Windows-only paths. Its temporary folder also has a short name.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *python311
+      - *check_generated
+      - *check_agents
+      - *run_tests
+      - *check_whitespace
